@@ -4,6 +4,7 @@ import {
   collectGroups,
   contactStatus,
   daysUntilDue,
+  filterDashboard,
   formatLastContact,
   generalGratitude,
   gratitudeForFriend,
@@ -11,6 +12,7 @@ import {
   lastInteractionFor,
   latestGratitudeFor,
   statusMessage,
+  upcomingHighlights,
 } from '@/utils/derived';
 
 const now = new Date(2026, 9, 7, 10, 0);
@@ -142,5 +144,32 @@ describe('copy helpers', () => {
     expect(
       collectGroups([friend('a', { group: 'work' }), friend('b', { group: 'Family' }), friend('c', { group: 'work' }), friend('d')]),
     ).toEqual(['Family', 'work']);
+  });
+});
+
+describe('filterDashboard and upcomingHighlights', () => {
+  it('filters by attention, planned, and birthdays', () => {
+    const friends: Friend[] = [
+      friend('over', { repeatEveryDays: 7 }),
+      friend('soon', { repeatEveryDays: 7, birthday: '10-10' }),
+      friend('plan', {
+        repeatEveryDays: 30,
+        nextPlanned: { at: new Date(2026, 9, 8, 18, 0).toISOString(), type: 'called' },
+      }),
+    ];
+    const interactions: Interaction[] = [
+      interaction('i1', 'over', 10),
+      interaction('i2', 'soon', 6),
+      interaction('i3', 'plan', 2),
+    ];
+    const dashboard = buildDashboard(friends, interactions, [], now);
+
+    expect(filterDashboard(dashboard, 'attention').map((e) => e.friend.id)).toEqual(['over', 'soon']);
+    expect(filterDashboard(dashboard, 'planned').map((e) => e.friend.id)).toEqual(['plan']);
+    expect(filterDashboard(dashboard, 'birthdays').map((e) => e.friend.id)).toEqual(['soon']);
+
+    const highlights = upcomingHighlights(dashboard, now);
+    expect(highlights.birthdaysSoon.map((e) => e.friend.id)).toEqual(['soon']);
+    expect(highlights.plannedSoon.map((e) => e.friend.id)).toEqual(['plan']);
   });
 });

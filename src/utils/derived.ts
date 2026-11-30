@@ -1,7 +1,7 @@
 import { addDays, differenceInCalendarDays, parseISO } from 'date-fns';
 
 import type { Friend, GratitudeEntry, ID, ISODate, Interaction } from '@/types/models';
-import { daysSince, relativeDays } from '@/utils/dates';
+import { daysSince, daysUntilBirthday, relativeDays } from '@/utils/dates';
 import { INTERACTION_META } from '@/utils/interaction-meta';
 
 export type ContactStatus = 'none' | 'ok' | 'soon' | 'overdue' | 'snoozed';
@@ -87,7 +87,19 @@ export interface DashboardEntry {
   status: ContactStatus;
   daysSinceContact?: number;
   daysUntilDue?: number;
+  daysUntilBirthday?: number;
   latestGratitude?: GratitudeEntry;
+}
+
+export type DashboardFilter = 'all' | 'attention' | 'planned' | 'birthdays';
+
+function safeDaysUntilBirthday(birthday: string | undefined, now: Date): number | undefined {
+  if (!birthday) return undefined;
+  try {
+    return daysUntilBirthday(birthday, now);
+  } catch {
+    return undefined;
+  }
 }
 
 function compareDashboard(a: DashboardEntry, b: DashboardEntry): number {
@@ -126,10 +138,56 @@ export function buildDashboard(
         status: contactStatus(friend, last, now),
         daysSinceContact: last ? daysSince(last.date, now) : undefined,
         daysUntilDue: due,
+        daysUntilBirthday: safeDaysUntilBirthday(friend.birthday, now),
         latestGratitude: gratitudeBy.get(friend.id),
       };
     })
     .sort(compareDashboard);
+}
+
+export function filterDashboard(
+  entries: DashboardEntry[],
+  filter: DashboardFilter,
+): DashboardEntry[] {
+  if (filter === 'all') return entries;
+  if (filter === 'attention') {
+    return entries.filter((e) => e.status === 'overdue' || e.status === 'soon');
+  }
+  if (filter === 'planned') {
+    return entries
+      .filter((e) => Boolean(e.friend.nextPlanned))
+      .sort((a, b) =>
+        (a.friend.nextPlanned?.at ?? '').localeCompare(b.friend.nextPlanned?.at ?? ''),
+      );
+  }
+  return entries
+    .filter((e) => e.daysUntilBirthday !== undefined && e.daysUntilBirthday <= 30)
+    .sort((a, b) => (a.daysUntilBirthday ?? 999) - (b.daysUntilBirthday ?? 999));
+}
+
+export function upcomingHighlights(entries: DashboardEntry[], now: Date): {
+  birthdaysSoon: DashboardEntry[];
+  plannedSoon: DashboardEntry[];
+} {
+  const birthdaysSoon = entries
+    .filter((e) => e.daysUntilBirthday !== undefined && e.daysUntilBirthday <= 7)
+    .sort((a, b) => (a.daysUntilBirthday ?? 999) - (b.daysUntilBirthday ?? 999));
+
+  const plannedSoon = entries
+    .filter((e) => {
+      if (!e.friend.nextPlanned?.at) return false;
+      try {
+        const diff = differenceInCalendarDays(parseISO(e.friend.nextPlanned.at), now);
+        return diff >= 0 && diff <= 2;
+      } catch {
+        return false;
+      }
+    })
+    .sort((a, b) =>
+      (a.friend.nextPlanned?.at ?? '').localeCompare(b.friend.nextPlanned?.at ?? ''),
+    );
+
+  return { birthdaysSoon, plannedSoon };
 }
 
 export function formatLastContact(last: Interaction | undefined, now: Date): string {

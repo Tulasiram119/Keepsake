@@ -28,6 +28,11 @@ export function StatusPill({ status, daysUntilDue }: StatusPillProps) {
     textColor = 'text';
     const d = daysUntilDue ?? 0;
     label = d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : `Due in ${d} days`;
+  } else if (status === 'snoozed') {
+    bg = colors.surfaceAlt;
+    textColor = 'textSecondary';
+    const d = daysUntilDue ?? 0;
+    label = d > 0 ? `Snoozed · ${d}d` : 'Snoozed';
   } else if (status === 'ok') {
     bg = colors.successSoft;
     textColor = 'success';

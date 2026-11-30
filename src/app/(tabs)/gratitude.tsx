@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { SectionList, StyleSheet, View } from 'react-native';
+import { ScrollView, SectionList, StyleSheet, View } from 'react-native';
 import { format, parseISO } from 'date-fns';
 import { router } from 'expo-router';
 
@@ -9,11 +9,13 @@ import { Fab } from '@/components/fab';
 import { GratitudeCard } from '@/components/gratitude-card';
 import { Screen } from '@/components/screen';
 import { ScreenHeader } from '@/components/screen-header';
+import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
 import { useFriends, useGratitude } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
 import type { GratitudeEntry } from '@/types/models';
 import { byDateDesc } from '@/utils/derived';
+import { useNow } from '@/utils/use-now';
 
 interface GratitudeSection {
   title: string;
@@ -26,7 +28,8 @@ export default function GratitudeScreen() {
   const { colors, spacing } = useTheme();
 
   const [selectedFilter, setSelectedFilter] = useState<string>('all');
-  const now = useMemo(() => new Date(), []);
+  const [search, setSearch] = useState('');
+  const now = useNow();
 
   // Friends who have at least one gratitude entry
   const friendsWithEntries = useMemo(() => {
@@ -49,8 +52,18 @@ export default function GratitudeScreen() {
     } else {
       list = gratitudeList.filter((g) => g.friendIds.includes(selectedFilter));
     }
+
+    const q = search.trim().toLowerCase();
+    if (q) {
+      list = list.filter(
+        (g) =>
+          g.text.toLowerCase().includes(q) ||
+          (g.tag && g.tag.toLowerCase().includes(q)),
+      );
+    }
+
     return [...list].sort(byDateDesc);
-  }, [gratitudeList, selectedFilter]);
+  }, [gratitudeList, selectedFilter, search]);
 
   // Group by month
   const sections: GratitudeSection[] = useMemo(() => {
@@ -88,27 +101,45 @@ export default function GratitudeScreen() {
           subtitle={subtitle}
         />
 
-        {/* Filter chips */}
-        <View style={[styles.chipsRow, { gap: spacing.xs, marginBottom: spacing.md }]}>
-          <Chip
-            label="All"
-            selected={selectedFilter === 'all'}
-            onPress={() => setSelectedFilter('all')}
-          />
-          <Chip
-            label="Life"
-            selected={selectedFilter === 'life'}
-            onPress={() => setSelectedFilter('life')}
-          />
-          {friendsWithEntries.map((f) => (
-            <Chip
-              key={f.id}
-              label={f.name}
-              selected={selectedFilter === f.id}
-              onPress={() => setSelectedFilter(f.id)}
+        {/* Search & Filter chips */}
+        {gratitudeList.length > 0 ? (
+          <>
+            <TextField
+              label=""
+              value={search}
+              onChangeText={setSearch}
+              placeholder="Search gratitude or #tags"
+              clearButtonMode="while-editing"
             />
-          ))}
-        </View>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              contentContainerStyle={[
+                styles.chipsRow,
+                { gap: spacing.xs, paddingBottom: spacing.md },
+              ]}
+            >
+              <Chip
+                label="All"
+                selected={selectedFilter === 'all'}
+                onPress={() => setSelectedFilter('all')}
+              />
+              <Chip
+                label="Life"
+                selected={selectedFilter === 'life'}
+                onPress={() => setSelectedFilter('life')}
+              />
+              {friendsWithEntries.map((f) => (
+                <Chip
+                  key={f.id}
+                  label={f.name}
+                  selected={selectedFilter === f.id}
+                  onPress={() => setSelectedFilter(f.id)}
+                />
+              ))}
+            </ScrollView>
+          </>
+        ) : null}
       </View>
 
       <SectionList
@@ -164,7 +195,6 @@ export default function GratitudeScreen() {
 const styles = StyleSheet.create({
   chipsRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
   },
   sectionHeader: {

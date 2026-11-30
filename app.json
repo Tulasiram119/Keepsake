@@ -33,7 +33,21 @@
           "imageWidth": 120
         }
       ],
-      "expo-sharing"
+      "expo-sharing",
+      [
+        "expo-image-picker",
+        {
+          "photosPermission": "Allow $(PRODUCT_NAME) to access your photos to set profile pictures for your friends.",
+          "cameraPermission": "Allow $(PRODUCT_NAME) to access your camera to take profile pictures for your friends.",
+          "microphonePermission": false
+        }
+      ],
+      [
+        "expo-contacts",
+        {
+          "contactsPermission": "Allow $(PRODUCT_NAME) to access your contacts so you can import friends easily."
+        }
+      ]
     ],
     "experiments": {
       "typedRoutes": true,

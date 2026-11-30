@@ -1,7 +1,8 @@
 import { useState } from 'react';
-import { StyleSheet, View } from 'react-native';
+import { Alert, Platform, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
+import { Avatar } from '@/components/avatar';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { IconButton } from '@/components/icon-button';
@@ -9,6 +10,9 @@ import { Screen } from '@/components/screen';
 import { ScreenHeader } from '@/components/screen-header';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
+import { syncAllNotifications } from '@/services/notifications';
+import { pickFriendPhotoAsync } from '@/services/photos';
+import { useAppStore } from '@/store';
 import { appActions, useFriend, useFriends } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
 import { confirm } from '@/utils/confirm';
@@ -24,6 +28,7 @@ export default function FriendEditScreen() {
   const isEditing = Boolean(id && existing);
 
   const [name, setName] = useState(existing?.name ?? '');
+  const [photoUri, setPhotoUri] = useState<string | undefined>(existing?.photoUri);
   const [phone, setPhone] = useState(existing?.phone ?? '');
   const [birthday, setBirthday] = useState(existing?.birthday ?? '');
   const [group, setGroup] = useState(existing?.group ?? '');
@@ -71,11 +76,28 @@ export default function FriendEditScreen() {
 
   const canSave = trimmedName.length > 0 && !birthdayError && !customDaysError;
 
+  const handlePickPhoto = async (source: 'library' | 'camera') => {
+    const res = await pickFriendPhotoAsync(source);
+    if (res.status === 'denied') {
+      Alert.alert(
+        'Permission needed',
+        source === 'camera'
+          ? 'Please allow camera access in your device settings to take a photo.'
+          : 'Please allow photo library access in your device settings to choose a photo.',
+      );
+      return;
+    }
+    if (res.status === 'ok') {
+      setPhotoUri(res.uri);
+    }
+  };
+
   const handleSave = () => {
     if (!canSave) return;
 
     const data = {
       name: trimmedName,
+      photoUri,
       phone: phone.trim() || undefined,
       birthday: birthdayTrimmed || undefined,
       group: group.trim() || undefined,
@@ -86,9 +108,11 @@ export default function FriendEditScreen() {
 
     if (isEditing && id) {
       appActions().updateFriend(id, data);
+      void syncAllNotifications(useAppStore.getState());
       router.back();
     } else {
       const created = appActions().addFriend(data);
+      void syncAllNotifications(useAppStore.getState());
       router.replace(`/friend/${created.id}`);
     }
   };
@@ -132,6 +156,26 @@ export default function FriendEditScreen() {
           />
         }
       />
+
+      {/* Photo Picker */}
+      <View style={[styles.photoSection, { marginBottom: spacing.lg }]}>
+        <Avatar name={trimmedName || '?'} photoUri={photoUri} size={84} />
+        <View style={[styles.chipsWrap, { gap: spacing.xs, marginTop: spacing.sm }]}>
+          <Chip
+            label={photoUri ? 'Change photo' : 'Choose photo'}
+            onPress={() => void handlePickPhoto('library')}
+          />
+          {Platform.OS !== 'web' ? (
+            <Chip
+              label="Take photo"
+              onPress={() => void handlePickPhoto('camera')}
+            />
+          ) : null}
+          {photoUri ? (
+            <Chip label="Remove" onPress={() => setPhotoUri(undefined)} />
+          ) : null}
+        </View>
+      </View>
 
       <TextField
         label="Name *"
@@ -287,9 +331,13 @@ export default function FriendEditScreen() {
 }
 
 const styles = StyleSheet.create({
+  photoSection: {
+    alignItems: 'center',
+  },
   chipsWrap: {
     flexDirection: 'row',
     flexWrap: 'wrap',
     alignItems: 'center',
+    justifyContent: 'center',
   },
 });

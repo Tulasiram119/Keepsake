@@ -16,6 +16,8 @@ export interface FriendCardProps {
   onPress: () => void;
   onLog: () => void;
   onCall?: () => void;
+  onText?: () => void;
+  onSnooze?: () => void;
   onGratitude: () => void;
 }
 
@@ -25,13 +27,16 @@ export function FriendCard({
   onPress,
   onLog,
   onCall,
+  onText,
+  onSnooze,
   onGratitude,
 }: FriendCardProps) {
   const { colors, fonts, radius, spacing } = useTheme();
-  const { friend, last, status, daysUntilDue, latestGratitude } = entry;
+  const { friend, last, status, daysUntilDue, daysUntilBirthday, latestGratitude } = entry;
 
   const isOverdue = status === 'overdue';
   const gentle = statusMessage(entry);
+  const showBirthdaySoon = daysUntilBirthday !== undefined && daysUntilBirthday <= 14;
 
   return (
     <Card
@@ -96,6 +101,25 @@ export function FriendCard({
         </View>
       ) : null}
 
+      {/* Upcoming Birthday */}
+      {showBirthdaySoon ? (
+        <View style={[styles.metaRow, { marginTop: spacing.xs / 2 }]}>
+          <Ionicons
+            name="gift-outline"
+            size={16}
+            color={colors.accent}
+            style={{ marginRight: spacing.xs }}
+          />
+          <ThemedText variant="smallStrong" color="accent">
+            {daysUntilBirthday === 0
+              ? 'Birthday today!'
+              : daysUntilBirthday === 1
+                ? 'Birthday tomorrow'
+                : `Birthday in ${daysUntilBirthday} days`}
+          </ThemedText>
+        </View>
+      ) : null}
+
       {/* Latest Gratitude Quote */}
       {latestGratitude ? (
         <View
@@ -125,7 +149,7 @@ export function FriendCard({
       ) : null}
 
       {/* Quick Action Buttons */}
-      <View style={[styles.actionsRow, { marginTop: spacing.md, gap: spacing.sm }]}>
+      <View style={[styles.actionsRow, { marginTop: spacing.md, gap: spacing.xs }]}>
         <Pressable
           onPress={onLog}
           style={({ pressed }) => [
@@ -140,9 +164,9 @@ export function FriendCard({
         >
           <Ionicons
             name="cafe-outline"
-            size={16}
+            size={15}
             color={colors.primary}
-            style={{ marginRight: spacing.xs }}
+            style={{ marginRight: 5 }}
           />
           <ThemedText variant="smallStrong" color="primary">
             Log
@@ -164,12 +188,37 @@ export function FriendCard({
           >
             <Ionicons
               name="call-outline"
-              size={16}
+              size={15}
               color={colors.text}
-              style={{ marginRight: spacing.xs }}
+              style={{ marginRight: 5 }}
             />
             <ThemedText variant="smallStrong" color="text">
               Call
+            </ThemedText>
+          </Pressable>
+        ) : null}
+
+        {onText ? (
+          <Pressable
+            onPress={onText}
+            style={({ pressed }) => [
+              styles.actionPill,
+              {
+                backgroundColor: colors.surfaceAlt,
+                borderColor: colors.border,
+                borderRadius: radius.pill,
+              },
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons
+              name="chatbubble-outline"
+              size={15}
+              color={colors.text}
+              style={{ marginRight: 5 }}
+            />
+            <ThemedText variant="smallStrong" color="text">
+              Text
             </ThemedText>
           </Pressable>
         ) : null}
@@ -188,14 +237,40 @@ export function FriendCard({
         >
           <Ionicons
             name="heart-outline"
-            size={16}
+            size={15}
             color={colors.accent}
-            style={{ marginRight: spacing.xs }}
+            style={{ marginRight: 5 }}
           />
           <ThemedText variant="smallStrong" color="accent">
             Gratitude
           </ThemedText>
         </Pressable>
+
+        {onSnooze ? (
+          <Pressable
+            onPress={onSnooze}
+            accessibilityLabel="Snooze 3 days"
+            style={({ pressed }) => [
+              styles.actionPill,
+              {
+                backgroundColor: colors.surfaceAlt,
+                borderColor: colors.border,
+                borderRadius: radius.pill,
+              },
+              pressed && styles.pressed,
+            ]}
+          >
+            <Ionicons
+              name="moon-outline"
+              size={15}
+              color={colors.textSecondary}
+              style={{ marginRight: 5 }}
+            />
+            <ThemedText variant="small" color="textSecondary">
+              3d
+            </ThemedText>
+          </Pressable>
+        ) : null}
       </View>
     </Card>
   );
@@ -222,15 +297,15 @@ const styles = StyleSheet.create({
   },
   actionsRow: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
   },
   actionPill: {
-    minHeight: 44,
-    minWidth: 80,
+    minHeight: 40,
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    paddingHorizontal: 14,
+    paddingHorizontal: 12,
     borderWidth: 1,
   },
   pressed: {

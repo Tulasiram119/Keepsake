@@ -93,6 +93,10 @@ export default function RootLayout() {
           name="import-preview"
           options={{ presentation: 'modal' }}
         />
+        <Stack.Screen
+          name="import-contacts"
+          options={{ presentation: 'modal' }}
+        />
       </Stack>
     </ThemeProvider>
   );

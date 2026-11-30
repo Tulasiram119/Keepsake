@@ -1,5 +1,5 @@
 import { useMemo, useState } from 'react';
-import { FlatList, StyleSheet, View } from 'react-native';
+import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { Chip } from '@/components/chip';
@@ -13,6 +13,7 @@ import { useFriends, useInteractions } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
 import type { Friend } from '@/types/models';
 import { collectGroups, indexLastInteractions } from '@/utils/derived';
+import { useNow } from '@/utils/use-now';
 
 export default function FriendsScreen() {
   const friends = useFriends();
@@ -24,7 +25,7 @@ export default function FriendsScreen() {
 
   const groups = useMemo(() => collectGroups(friends), [friends]);
   const lastMap = useMemo(() => indexLastInteractions(interactions), [interactions]);
-  const now = useMemo(() => new Date(), []);
+  const now = useNow();
 
   const activeFriends = useMemo(() => friends.filter((f) => !f.archived), [friends]);
   const archivedFriends = useMemo(() => friends.filter((f) => f.archived), [friends]);
@@ -61,12 +62,20 @@ export default function FriendsScreen() {
           title="Friends"
           subtitle={subtitle}
           right={
-            <IconButton
-              icon="person-add-outline"
-              accessibilityLabel="Add friend"
-              tone="primary"
-              onPress={() => router.push('/friend/edit')}
-            />
+            <View style={styles.headerActions}>
+              <IconButton
+                icon="cloud-download-outline"
+                accessibilityLabel="Import contacts"
+                tone="neutral"
+                onPress={() => router.push('/import-contacts' as any)}
+              />
+              <IconButton
+                icon="person-add-outline"
+                accessibilityLabel="Add friend"
+                tone="primary"
+                onPress={() => router.push('/friend/edit')}
+              />
+            </View>
           }
         />
 
@@ -79,7 +88,14 @@ export default function FriendsScreen() {
         />
 
         {/* Group chips */}
-        <View style={[styles.chipsRow, { gap: spacing.xs, marginBottom: spacing.md }]}>
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={false}
+          contentContainerStyle={[
+            styles.chipsRow,
+            { gap: spacing.xs, paddingBottom: spacing.md },
+          ]}
+        >
           <Chip
             label="All"
             selected={selectedGroup === 'all'}
@@ -100,7 +116,7 @@ export default function FriendsScreen() {
               onPress={() => setSelectedGroup('archived')}
             />
           ) : null}
-        </View>
+        </ScrollView>
       </View>
 
       <FlatList
@@ -147,9 +163,13 @@ export default function FriendsScreen() {
 }
 
 const styles = StyleSheet.create({
+  headerActions: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 8,
+  },
   chipsRow: {
     flexDirection: 'row',
-    flexWrap: 'wrap',
     alignItems: 'center',
   },
 });

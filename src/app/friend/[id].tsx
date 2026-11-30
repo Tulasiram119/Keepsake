@@ -43,6 +43,7 @@ import {
   statusMessage,
 } from "@/utils/derived";
 import { INTERACTION_META } from "@/utils/interaction-meta";
+import { useNow } from "@/utils/use-now";
 
 export default function FriendDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
@@ -55,7 +56,7 @@ export default function FriendDetailScreen() {
   const [isPlanning, setIsPlanning] = useState(false);
   const [showSnoozeMenu, setShowSnoozeMenu] = useState(false);
 
-  const now = useMemo(() => new Date(), []);
+  const now = useNow();
 
   const friendInteractions = useMemo(
     () => (id ? interactionsForFriend(id, interactions) : []),
@@ -104,6 +105,12 @@ export default function FriendDetailScreen() {
   const handleCall = () => {
     if (friend.phone) {
       void Linking.openURL(`tel:${friend.phone}`);
+    }
+  };
+
+  const handleText = () => {
+    if (friend.phone) {
+      void Linking.openURL(`sms:${friend.phone}`);
     }
   };
 
@@ -190,7 +197,7 @@ export default function FriendDetailScreen() {
       <View
         style={[
           styles.actionsRow,
-          { gap: spacing.sm, marginBottom: spacing.lg },
+          { gap: spacing.xs, marginBottom: spacing.lg, flexWrap: "wrap" },
         ]}
       >
         <Button
@@ -200,15 +207,23 @@ export default function FriendDetailScreen() {
           onPress={() =>
             router.push(`/log-interaction?friendId=${friend.id}` as any)
           }
-          style={{ flex: 1 }}
+          style={{ flexGrow: 1 }}
         />
         {friend.phone ? (
-          <Button
-            label="Call"
-            icon="call-outline"
-            variant="secondary"
-            onPress={handleCall}
-          />
+          <>
+            <Button
+              label="Call"
+              icon="call-outline"
+              variant="secondary"
+              onPress={handleCall}
+            />
+            <Button
+              label="Text"
+              icon="chatbubble-outline"
+              variant="secondary"
+              onPress={handleText}
+            />
+          </>
         ) : null}
         <Button
           label="Gratitude"

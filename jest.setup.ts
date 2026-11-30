@@ -48,3 +48,21 @@ jest.mock('expo-sharing', () => ({
 jest.mock('expo-document-picker', () => ({
   getDocumentAsync: jest.fn().mockResolvedValue({ canceled: true, assets: [] }),
 }));
+
+jest.mock('expo-image-picker', () => ({
+  requestMediaLibraryPermissionsAsync: jest.fn().mockResolvedValue({ granted: true }),
+  requestCameraPermissionsAsync: jest.fn().mockResolvedValue({ granted: true }),
+  launchImageLibraryAsync: jest.fn().mockResolvedValue({ canceled: true, assets: [] }),
+  launchCameraAsync: jest.fn().mockResolvedValue({ canceled: true, assets: [] }),
+}));
+
+jest.mock('expo-contacts', () => ({
+  Fields: {
+    Name: 'name',
+    PhoneNumbers: 'phoneNumbers',
+    Birthday: 'birthday',
+    Image: 'image',
+  },
+  requestPermissionsAsync: jest.fn().mockResolvedValue({ status: 'granted', granted: true }),
+  getContactsAsync: jest.fn().mockResolvedValue({ data: [] }),
+}));
