@@ -16,6 +16,7 @@ import { useTheme } from '@/theme/use-theme';
 import type { Friend, InteractionType } from '@/types/models';
 import { atDayOffset } from '@/utils/dates';
 import { INTERACTION_META, INTERACTION_TYPES } from '@/utils/interaction-meta';
+import { haptics } from '@/utils/haptics';
 
 export interface PlanContactPanelProps {
   friend: Friend;
@@ -34,6 +35,7 @@ export function PlanContactPanel({ friend, onDone }: PlanContactPanelProps) {
   const [at, setAt] = useState<string>(defaultDate);
 
   const handleSave = () => {
+    haptics.success();
     appActions().setPlannedContact(friend.id, {
       at,
       type,

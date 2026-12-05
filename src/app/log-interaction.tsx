@@ -22,6 +22,7 @@ import { useTheme } from '@/theme/use-theme';
 import type { ID, InteractionType } from '@/types/models';
 import { confirm } from '@/utils/confirm';
 import { INTERACTION_META, INTERACTION_TYPES } from '@/utils/interaction-meta';
+import { haptics } from '@/utils/haptics';
 
 export default function LogInteractionModal() {
   const { friendId, interactionId } = useLocalSearchParams<{
@@ -72,6 +73,7 @@ export default function LogInteractionModal() {
   const canSave = Boolean(effectiveFriendId);
 
   const handleSave = () => {
+    haptics.success();
     if (!effectiveFriendId) return;
 
     if (isEditing && interactionId) {

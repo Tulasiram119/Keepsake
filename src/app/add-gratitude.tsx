@@ -15,6 +15,7 @@ import { appActions, useFriends, useGratitude } from "@/store/hooks";
 import { useTheme } from "@/theme/use-theme";
 import type { ID } from "@/types/models";
 import { confirm } from "@/utils/confirm";
+import { haptics } from '@/utils/haptics';
 
 const GRATITUDE_TAGS = [
   "health",
@@ -66,6 +67,7 @@ export default function AddGratitudeModal() {
   const canSave = text.trim().length > 0;
 
   const handleSave = () => {
+    haptics.success();
     if (!canSave) return;
 
     const data = {

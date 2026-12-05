@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useCallback, useMemo, useState } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
@@ -11,14 +11,26 @@ import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
 import { ScreenHeader } from '@/components/screen-header';
 import { SectionTitle } from '@/components/section-title';
+import { ReachOutCard } from '@/components/reach-out-card';
 import { StatTile } from '@/components/stat-tile';
+import { SwipeActions } from '@/components/swipe-actions';
+import { Toast, type ToastMessage } from '@/components/toast';
 import { ThemedText } from '@/components/themed-text';
 import { syncAllNotifications } from '@/services/notifications';
 import { useAppStore } from '@/store';
 import { appActions, useFriends, useGratitude, useInteractions } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
-import { buildDashboard, type DashboardFilter, filterDashboard } from '@/utils/derived';
-import { upcomingAgenda } from '@/utils/insights';
+import type { Friend, InteractionType } from '@/types/models';
+import {
+  buildDashboard,
+  type DashboardFilter,
+  filterDashboard,
+  firstName,
+  interactionsForFriend,
+} from '@/utils/derived';
+import { haptics } from '@/utils/haptics';
+import { friendStats, suggestReachOuts, upcomingAgenda } from '@/utils/insights';
+import { INTERACTION_META } from '@/utils/interaction-meta';
 import { useNow } from '@/utils/use-now';
 
 const SECTION_TITLE: Record<DashboardFilter, string> = {
@@ -64,6 +76,9 @@ export default function TodayScreen() {
   );
   const filteredDashboard = useMemo(() => filterDashboard(dashboard, filter), [dashboard, filter]);
   const agenda = useMemo(() => upcomingAgenda(dashboard, now, 7), [dashboard, now]);
+  const suggestions = useMemo(() => suggestReachOuts(dashboard, now, 3), [dashboard, now]);
+  const [toast, setToast] = useState<ToastMessage | null>(null);
+  const dismissToast = useCallback(() => setToast(null), []);
 
   const counts = useMemo(
     () => ({
@@ -86,9 +101,55 @@ export default function TodayScreen() {
 
   const toggle = (next: DashboardFilter) => setFilter((f) => (f === next ? 'all' : next));
 
-  const handleSnooze = (friendId: string) => {
-    appActions().snoozeFriend(friendId, 3);
-    void syncAllNotifications(useAppStore.getState());
+  const resync = () => void syncAllNotifications(useAppStore.getState());
+
+  const handleSnooze = (friend: Friend) => {
+    const previous = friend.snoozedUntil;
+    appActions().snoozeFriend(friend.id, 3);
+    resync();
+    setToast({
+      id: Date.now(),
+      icon: 'moon',
+      text: `Snoozed ${firstName(friend.name)} for 3 days`,
+      actionLabel: 'Undo',
+      onAction: () => {
+        appActions().updateFriend(friend.id, { snoozedUntil: previous });
+        resync();
+      },
+    });
+  };
+
+  /** One-swipe "caught up": logs today using how you usually connect. */
+  const handleQuickLog = (friend: Friend) => {
+    const usual = friendStats(interactionsForFriend(friend.id, interactions), now).favoriteType;
+    const type: InteractionType = usual ?? (friend.phone ? 'texted' : 'met');
+    const before = { snoozedUntil: friend.snoozedUntil, nextPlanned: friend.nextPlanned };
+    const created = appActions().logInteraction({
+      friendId: friend.id,
+      type,
+      date: new Date().toISOString(),
+    });
+    resync();
+    haptics.success();
+    setToast({
+      id: Date.now(),
+      icon: 'checkmark-circle',
+      text: `${INTERACTION_META[type].past} ${firstName(friend.name)} today`,
+      actionLabel: 'Undo',
+      onAction: () => {
+        appActions().deleteInteraction(created.id);
+        appActions().updateFriend(friend.id, before);
+        resync();
+      },
+    });
+  };
+
+  const handleSuggestionAction = (friend: Friend) => {
+    if (friend.phone) {
+      void Linking.openURL(`sms:${friend.phone}`);
+    } else {
+      router.push(`/friend/${friend.id}?plan=1` as any);
+    }
   };
 
   const header = (
@@ -137,6 +198,14 @@ export default function TodayScreen() {
             />
           </View>
 
+          {filter === 'all' ? (
+            <ReachOutCard
+              suggestions={suggestions}
+              onOpen={(f) => router.push(`/friend/${f.id}` as any)}
+              onAction={handleSuggestionAction}
+            />
+          ) : null}
+
           {filter === 'all' && agenda.length > 0 ? (
             <>
               <SectionTitle title="This week" />
@@ -162,6 +231,15 @@ export default function TodayScreen() {
               </Pressable>
             ) : null}
           </View>
+          {filter === 'all' && dashboard.length > 0 ? (
+            <ThemedText
+              variant="small"
+              color="textSecondary"
+              style={{ marginTop: -spacing.xs, marginBottom: spacing.sm, fontSize: 12 }}
+            >
+              Tip: swipe a card right when you&apos;ve caught up
+            </ThemedText>
+          ) : null}
         </>
       ) : null}
     </View>
@@ -180,28 +258,47 @@ export default function TodayScreen() {
         }}
         ListHeaderComponent={header}
         renderItem={({ item }) => (
-          <FriendCard
-            entry={item}
-            now={now}
-            onPress={() => router.push(`/friend/${item.friend.id}` as any)}
-            onLog={() => router.push(`/log-interaction?friendId=${item.friend.id}` as any)}
-            onCall={
-              item.friend.phone
-                ? () => void Linking.openURL(`tel:${item.friend.phone}`)
-                : undefined
-            }
-            onText={
-              item.friend.phone
-                ? () => void Linking.openURL(`sms:${item.friend.phone}`)
-                : undefined
-            }
-            onSnooze={
+          <SwipeActions
+            left={{
+              icon: 'checkmark-circle',
+              label: 'Caught up',
+              color: 'success',
+              onTrigger: () => handleQuickLog(item.friend),
+            }}
+            right={
               item.status === 'overdue' || item.status === 'soon'
-                ? () => handleSnooze(item.friend.id)
+                ? {
+                    icon: 'moon',
+                    label: 'Snooze 3d',
+                    color: 'textSecondary',
+                    onTrigger: () => handleSnooze(item.friend),
+                  }
                 : undefined
             }
-            onGratitude={() => router.push(`/add-gratitude?friendId=${item.friend.id}` as any)}
-          />
+          >
+            <FriendCard
+              entry={item}
+              now={now}
+              onPress={() => router.push(`/friend/${item.friend.id}` as any)}
+              onLog={() => router.push(`/log-interaction?friendId=${item.friend.id}` as any)}
+              onCall={
+                item.friend.phone
+                  ? () => void Linking.openURL(`tel:${item.friend.phone}`)
+                  : undefined
+              }
+              onText={
+                item.friend.phone
+                  ? () => void Linking.openURL(`sms:${item.friend.phone}`)
+                  : undefined
+              }
+              onSnooze={
+                item.status === 'overdue' || item.status === 'soon'
+                  ? () => handleSnooze(item.friend)
+                  : undefined
+              }
+              onGratitude={() => router.push(`/add-gratitude?friendId=${item.friend.id}` as any)}
+            />
+          </SwipeActions>
         )}
         ListEmptyComponent={
           dashboard.length === 0 ? (
@@ -254,6 +351,8 @@ export default function TodayScreen() {
       {dashboard.length > 0 ? (
         <Fab label="Log a moment" icon="add" onPress={() => router.push('/log-interaction')} />
       ) : null}
+
+      <Toast toast={toast} onDismiss={dismissToast} bottom={spacing.xl + 64} />
     </Screen>
   );
 }

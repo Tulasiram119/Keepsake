@@ -141,3 +141,69 @@ export function sortFriends(
     return sort === 'longest' ? older : -older;
   });
 }
+
+export interface ReachOutSuggestion {
+  entry: DashboardEntry;
+  reason: string;
+  score: number;
+}
+
+/**
+ * Picks a few friends worth reaching out to now, most pressing first.
+ * Skips snoozed friends and anyone with a plan in the next week.
+ */
+export function suggestReachOuts(
+  entries: DashboardEntry[],
+  now: Date,
+  limit = 3,
+): ReachOutSuggestion[] {
+  const out: ReachOutSuggestion[] = [];
+  for (const entry of entries) {
+    const { friend, status, daysUntilDue, daysSinceContact, daysUntilBirthday } = entry;
+    if (status === 'snoozed') continue;
+
+    if (friend.nextPlanned?.at) {
+      try {
+        const away = differenceInCalendarDays(parseISO(friend.nextPlanned.at), now);
+        if (away >= 0 && away <= 7) continue;
+      } catch {
+        // Ignore an unreadable plan date and judge the friend normally.
+      }
+    }
+
+    let suggestion: Omit<ReachOutSuggestion, 'entry'> | undefined;
+    if (status === 'overdue' && daysUntilDue !== undefined) {
+      const over = -daysUntilDue;
+      const ratio = friend.repeatEveryDays ? over / friend.repeatEveryDays : 0;
+      suggestion = {
+        score: 100 + ratio * 50 + over,
+        reason: `${over} ${over === 1 ? 'day' : 'days'} past your ${friend.repeatEveryDays}-day rhythm`,
+      };
+    } else if (daysUntilBirthday !== undefined && daysUntilBirthday <= 3) {
+      suggestion = {
+        score: 90 - daysUntilBirthday,
+        reason:
+          daysUntilBirthday === 0
+            ? "It's their birthday today"
+            : `Birthday in ${daysUntilBirthday} ${daysUntilBirthday === 1 ? 'day' : 'days'}`,
+      };
+    } else if (!friend.repeatEveryDays && daysSinceContact !== undefined && daysSinceContact >= 45) {
+      suggestion = {
+        score: 50 + daysSinceContact / 10,
+        reason: `No catch-up in ${daysSinceContact} days`,
+      };
+    } else if (daysSinceContact === undefined && daysSince(friend.createdAt, now) >= 14) {
+      suggestion = { score: 40, reason: "You haven't logged a moment yet" };
+    } else if (status === 'soon') {
+      suggestion = {
+        score: 30 - (daysUntilDue ?? 0),
+        reason: daysUntilDue === 0 ? 'Due today' : `Due in ${daysUntilDue} days`,
+      };
+    }
+
+    if (suggestion) out.push({ entry, ...suggestion });
+  }
+  return out
+    .sort((a, b) => b.score - a.score || a.entry.friend.name.localeCompare(b.entry.friend.name))
+    .slice(0, limit);
+}

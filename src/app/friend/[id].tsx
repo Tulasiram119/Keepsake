@@ -50,14 +50,14 @@ import { type IconName, INTERACTION_META } from "@/utils/interaction-meta";
 import { useNow } from "@/utils/use-now";
 
 export default function FriendDetailScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>();
+  const { id, plan } = useLocalSearchParams<{ id: string; plan?: string }>();
   const friend = useFriend(id);
   const friends = useFriends();
   const interactions = useInteractions();
   const gratitudeList = useGratitude();
   const { colors, radius, spacing } = useTheme();
 
-  const [isPlanning, setIsPlanning] = useState(false);
+  const [isPlanning, setIsPlanning] = useState(plan === "1");
   const [showSnoozeMenu, setShowSnoozeMenu] = useState(false);
 
   const now = useNow();

@@ -5,6 +5,7 @@ import { ThemedText } from './themed-text';
 import type { Palette } from '@/theme/palettes';
 import { useTheme } from '@/theme/use-theme';
 import type { IconName } from '@/utils/interaction-meta';
+import { haptics } from '@/utils/haptics';
 
 export interface StatTileProps {
   icon: IconName;
@@ -29,7 +30,10 @@ export function StatTile({ icon, value, label, tone, selected = false, onPress }
 
   return (
     <Pressable
-      onPress={onPress}
+      onPress={() => {
+        haptics.tap();
+        onPress?.();
+      }}
       accessibilityRole="button"
       accessibilityState={{ selected }}
       accessibilityLabel={`${value} ${label}`}

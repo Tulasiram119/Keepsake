@@ -4,6 +4,7 @@ import {
   cadenceProgress,
   friendStats,
   sortFriends,
+  suggestReachOuts,
   upcomingAgenda,
 } from '@/utils/insights';
 
@@ -112,5 +113,47 @@ describe('sortFriends', () => {
 
   it('puts most recent first and never-contacted last', () => {
     expect(sortFriends(friends, lastBy, 'recent').map((f) => f.name)).toEqual(['Cara', 'Abe', 'Bo']);
+  });
+});
+
+describe('suggestReachOuts', () => {
+  it('ranks overdue first, then birthdays, long gaps and never-contacted', () => {
+    const friends = [
+      friend('over', { repeatEveryDays: 7 }),
+      friend('bday', { birthday: '10-09' }),
+      friend('gap'),
+      friend('new'),
+      friend('fine', { repeatEveryDays: 30 }),
+    ];
+    const interactions = [
+      interaction('1', 'over', 20),
+      interaction('2', 'bday', 2),
+      interaction('3', 'gap', 60),
+      interaction('4', 'fine', 3),
+    ];
+    const entries = buildDashboard(friends, interactions, [], now);
+    const picks = suggestReachOuts(entries, now, 5);
+    expect(picks.map((p) => p.entry.friend.id)).toEqual(['over', 'bday', 'gap', 'new']);
+    expect(picks[0].reason).toBe('13 days past your 7-day rhythm');
+    expect(picks[1].reason).toBe('Birthday in 2 days');
+  });
+
+  it('skips snoozed friends and friends with a plan this week', () => {
+    const friends = [
+      friend('snoozed', { repeatEveryDays: 7, snoozedUntil: new Date(2026, 9, 10).toISOString() }),
+      friend('planned', {
+        repeatEveryDays: 7,
+        nextPlanned: { at: new Date(2026, 9, 9, 18).toISOString(), type: 'met' },
+      }),
+    ];
+    const interactions = [interaction('1', 'snoozed', 20), interaction('2', 'planned', 20)];
+    const entries = buildDashboard(friends, interactions, [], now);
+    expect(suggestReachOuts(entries, now)).toEqual([]);
+  });
+
+  it('respects the limit', () => {
+    const friends = ['a', 'b', 'c', 'd'].map((id) => friend(id, { repeatEveryDays: 7 }));
+    const entries = buildDashboard(friends, [], [], now);
+    expect(suggestReachOuts(entries, now, 2)).toHaveLength(2);
   });
 });

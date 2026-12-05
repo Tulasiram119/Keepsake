@@ -18,6 +18,7 @@ import { useTheme } from '@/theme/use-theme';
 import { confirm } from '@/utils/confirm';
 import { isValidBirthday } from '@/utils/dates';
 import { collectGroups } from '@/utils/derived';
+import { haptics } from '@/utils/haptics';
 
 export default function FriendEditScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -94,6 +95,7 @@ export default function FriendEditScreen() {
 
   const handleSave = () => {
     if (!canSave) return;
+    haptics.success();
 
     const data = {
       name: trimmedName,
@@ -133,6 +135,7 @@ export default function FriendEditScreen() {
       destructive: true,
     });
     if (ok) {
+      haptics.warning();
       appActions().deleteFriend(id);
       router.dismissTo('/(tabs)/friends');
     }

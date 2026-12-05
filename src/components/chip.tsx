@@ -9,6 +9,7 @@ import {
 import { ThemedText } from './themed-text';
 import { useTheme } from '@/theme/use-theme';
 import type { IconName } from '@/utils/interaction-meta';
+import { haptics } from '@/utils/haptics';
 
 export interface ChipProps {
   label: string;
@@ -32,7 +33,14 @@ export function Chip({
   return (
     <Pressable
       testID={testID}
-      onPress={onPress}
+      onPress={
+        onPress
+          ? () => {
+              haptics.tap();
+              onPress();
+            }
+          : undefined
+      }
       disabled={!onPress}
       style={({ pressed }) => [
         styles.chip,
