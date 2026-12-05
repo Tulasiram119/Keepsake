@@ -1,0 +1,143 @@
+import { differenceInCalendarDays, parseISO } from 'date-fns';
+
+import type { Friend, ID, ISODate, Interaction, InteractionType } from '@/types/models';
+import { daysSince } from '@/utils/dates';
+import type { DashboardEntry } from '@/utils/derived';
+
+/**
+ * How far through their stay-in-touch rhythm a friend is: 0 right after
+ * contact, 1 on the due day, above 1 when overdue. Undefined without a rhythm.
+ */
+export function cadenceProgress(
+  friend: Friend,
+  last: Interaction | undefined,
+  now: Date,
+): number | undefined {
+  if (!friend.repeatEveryDays || friend.repeatEveryDays <= 0) return undefined;
+  const elapsed = Math.max(0, daysSince(last?.date ?? friend.createdAt, now));
+  return elapsed / friend.repeatEveryDays;
+}
+
+export interface FriendStats {
+  total: number;
+  /** Average whole days between consecutive moments; needs at least two. */
+  averageGapDays?: number;
+  /** Moments in the last 30 days. */
+  last30Days: number;
+  favoriteType?: InteractionType;
+}
+
+export function friendStats(interactions: Interaction[], now: Date): FriendStats {
+  const total = interactions.length;
+  const sorted = [...interactions].sort((a, b) => (a.date < b.date ? -1 : a.date > b.date ? 1 : 0));
+
+  let averageGapDays: number | undefined;
+  if (sorted.length >= 2) {
+    const span = differenceInCalendarDays(
+      parseISO(sorted[sorted.length - 1].date),
+      parseISO(sorted[0].date),
+    );
+    averageGapDays = Math.round(span / (sorted.length - 1));
+  }
+
+  const last30Days = interactions.filter((i) => {
+    const d = daysSince(i.date, now);
+    return d >= 0 && d < 30;
+  }).length;
+
+  const counts = new Map<InteractionType, number>();
+  for (const i of interactions) counts.set(i.type, (counts.get(i.type) ?? 0) + 1);
+  let favoriteType: InteractionType | undefined;
+  let best = 0;
+  for (const [type, count] of counts) {
+    if (count > best) {
+      best = count;
+      favoriteType = type;
+    }
+  }
+
+  return { total, averageGapDays, last30Days, favoriteType };
+}
+
+export type AgendaItem =
+  | { kind: 'plan'; key: string; friend: Friend; daysAway: number; at: ISODate; type: InteractionType }
+  | { kind: 'birthday'; key: string; friend: Friend; daysAway: number };
+
+/** Plans and birthdays in the next `withinDays` days, soonest first. */
+export function upcomingAgenda(
+  entries: DashboardEntry[],
+  now: Date,
+  withinDays = 7,
+): AgendaItem[] {
+  const items: AgendaItem[] = [];
+  for (const e of entries) {
+    const plan = e.friend.nextPlanned;
+    if (plan?.at) {
+      let daysAway: number | undefined;
+      try {
+        daysAway = differenceInCalendarDays(parseISO(plan.at), now);
+      } catch {
+        daysAway = undefined;
+      }
+      if (daysAway !== undefined && daysAway >= 0 && daysAway <= withinDays) {
+        items.push({
+          kind: 'plan',
+          key: `plan-${e.friend.id}`,
+          friend: e.friend,
+          daysAway,
+          at: plan.at,
+          type: plan.type,
+        });
+      }
+    }
+    if (e.daysUntilBirthday !== undefined && e.daysUntilBirthday <= withinDays) {
+      items.push({
+        kind: 'birthday',
+        key: `bday-${e.friend.id}`,
+        friend: e.friend,
+        daysAway: e.daysUntilBirthday,
+      });
+    }
+  }
+  return items.sort((a, b) => {
+    if (a.daysAway !== b.daysAway) return a.daysAway - b.daysAway;
+    // Same day: birthdays first, then plans by time.
+    if (a.kind !== b.kind) return a.kind === 'birthday' ? -1 : 1;
+    if (a.kind === 'plan' && b.kind === 'plan') return a.at.localeCompare(b.at);
+    return a.friend.name.localeCompare(b.friend.name);
+  });
+}
+
+export type FriendSort = 'name' | 'longest' | 'recent';
+
+export const FRIEND_SORT_LABEL: Record<FriendSort, string> = {
+  name: 'A–Z',
+  longest: 'Longest apart',
+  recent: 'Recently seen',
+};
+
+export const NEXT_FRIEND_SORT: Record<FriendSort, FriendSort> = {
+  name: 'longest',
+  longest: 'recent',
+  recent: 'name',
+};
+
+/** Sorts a copy. Friends never contacted count as the longest apart. */
+export function sortFriends(
+  friends: Friend[],
+  lastBy: Map<ID, Interaction>,
+  sort: FriendSort,
+): Friend[] {
+  const byName = (a: Friend, b: Friend) => a.name.localeCompare(b.name);
+  const list = [...friends];
+  if (sort === 'name') return list.sort(byName);
+  return list.sort((a, b) => {
+    const ad = lastBy.get(a.id)?.date;
+    const bd = lastBy.get(b.id)?.date;
+    if (ad === bd) return byName(a, b);
+    if (!ad) return sort === 'longest' ? -1 : 1;
+    if (!bd) return sort === 'longest' ? 1 : -1;
+    const older = ad < bd ? -1 : 1;
+    return sort === 'longest' ? older : -older;
+  });
+}

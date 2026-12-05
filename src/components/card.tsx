@@ -25,7 +25,7 @@ export function Card({
   children,
   ...rest
 }: CardProps) {
-  const { colors, radius, spacing } = useTheme();
+  const { colors, radius, spacing, scheme, shadows } = useTheme();
 
   const toneBg: Record<CardTone, string> = {
     surface: colors.surface,
@@ -38,9 +38,12 @@ export function Card({
   const cardStyle: ViewStyle = {
     backgroundColor: toneBg[tone],
     borderRadius: radius.md,
-    borderWidth: 1,
-    borderColor: colors.border,
     padding: spacing.lg,
+    ...(scheme === 'dark'
+      ? { borderWidth: StyleSheet.hairlineWidth, borderColor: colors.border }
+      : tone === 'surface'
+        ? shadows.sm
+        : null),
   };
 
   if (onPress) {
@@ -49,7 +52,7 @@ export function Card({
         onPress={onPress}
         style={({ pressed }) => [
           cardStyle,
-          pressed && { opacity: 0.88 },
+          pressed && { opacity: 0.9, transform: [{ scale: 0.99 }] },
           style as StyleProp<ViewStyle>,
         ]}
         {...rest}

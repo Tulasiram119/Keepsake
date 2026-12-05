@@ -48,8 +48,8 @@ export function Button({
     },
     secondary: {
       container: {
-        backgroundColor: colors.secondarySoft,
-        borderColor: colors.border,
+        backgroundColor: colors.surfaceAlt,
+        borderColor: colors.surfaceAlt,
       },
       textColor: 'text',
       iconColor: colors.text,
@@ -64,11 +64,11 @@ export function Button({
     },
     danger: {
       container: {
-        backgroundColor: colors.accentSoft,
-        borderColor: colors.border,
+        backgroundColor: colors.warningSoft,
+        borderColor: colors.warningSoft,
       },
-      textColor: 'primary',
-      iconColor: colors.primary,
+      textColor: 'warning',
+      iconColor: colors.warning,
     },
   };
 
@@ -123,6 +123,7 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.85,
+    transform: [{ scale: 0.98 }],
   },
   disabled: {
     opacity: 0.45,

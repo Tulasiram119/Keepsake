@@ -26,7 +26,7 @@ export function SectionTitle({
         },
       ]}
     >
-      <ThemedText variant="subheading">{title}</ThemedText>
+      <ThemedText variant="heading" style={{ fontSize: 20 }}>{title}</ThemedText>
       {actionLabel && onAction ? (
         <Pressable onPress={onAction} hitSlop={8}>
           <ThemedText variant="smallStrong" color="primary">

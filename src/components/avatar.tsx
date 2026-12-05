@@ -9,6 +9,8 @@ export interface AvatarProps {
   name: string;
   size?: number;
   photoUri?: string;
+  /** Draws a status ring around the avatar in this colour. */
+  ringColor?: string;
 }
 
 function getInitials(name: string): string {
@@ -27,7 +29,31 @@ function hashString(str: string): number {
   return Math.abs(hash);
 }
 
-export function Avatar({ name, size = 44, photoUri }: AvatarProps) {
+export function Avatar({ name, size = 44, photoUri, ringColor }: AvatarProps) {
+  if (ringColor) {
+    const gap = Math.max(2, Math.round(size * 0.05));
+    const outer = size + gap * 4;
+    return (
+      <View
+        style={[
+          styles.avatar,
+          {
+            width: outer,
+            height: outer,
+            borderRadius: outer / 2,
+            borderWidth: gap,
+            borderColor: ringColor,
+          },
+        ]}
+      >
+        <Avatar name={name} size={size} photoUri={photoUri} />
+      </View>
+    );
+  }
+  return <AvatarCore name={name} size={size} photoUri={photoUri} />;
+}
+
+function AvatarCore({ name, size = 44, photoUri }: AvatarProps) {
   const { colors } = useTheme();
   const [imageError, setImageError] = useState(false);
 

@@ -38,9 +38,9 @@ export function Chip({
         styles.chip,
         {
           borderRadius: radius.pill,
-          backgroundColor: selected ? colors.primarySoft : colors.surface,
-          borderColor: selected ? colors.primary : colors.border,
-          paddingVertical: spacing.xs + 2,
+          backgroundColor: selected ? colors.text : colors.surface,
+          borderColor: selected ? colors.text : colors.border,
+          paddingVertical: spacing.sm,
           paddingHorizontal: spacing.md,
         },
         pressed && !!onPress && styles.pressed,
@@ -51,13 +51,13 @@ export function Chip({
         <Ionicons
           name={icon}
           size={15}
-          color={selected ? colors.primary : colors.textSecondary}
+          color={selected ? colors.background : colors.textSecondary}
           style={{ marginRight: spacing.xs }}
         />
       ) : null}
       <ThemedText
         variant="smallStrong"
-        color={selected ? 'primary' : 'textSecondary'}
+        color={selected ? 'background' : 'text'}
       >
         {label}
       </ThemedText>

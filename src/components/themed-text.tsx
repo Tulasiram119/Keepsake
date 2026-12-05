@@ -31,12 +31,14 @@ export function ThemedText({
     title: {
       fontFamily: fonts.display,
       fontSize: typeScale.title,
-      lineHeight: typeScale.title * 1.25,
+      lineHeight: typeScale.title * 1.2,
+      letterSpacing: -0.6,
     },
     heading: {
       fontFamily: fonts.display,
       fontSize: typeScale.heading,
       lineHeight: typeScale.heading * 1.3,
+      letterSpacing: -0.3,
     },
     subheading: {
       fontFamily: fonts.bodyBold,

@@ -8,9 +8,9 @@ export const spacing = {
 } as const;
 
 export const radius = {
-  sm: 10,
-  md: 16,
-  lg: 24,
+  sm: 12,
+  md: 20,
+  lg: 28,
   pill: 999,
 } as const;
 
@@ -23,7 +23,7 @@ export const fonts = {
 } as const;
 
 export const typeScale = {
-  title: 30,
+  title: 32,
   heading: 22,
   subheading: 18,
   body: 16,

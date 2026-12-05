@@ -1,5 +1,6 @@
 import { useMemo, useState } from 'react';
-import { FlatList, ScrollView, StyleSheet, View } from 'react-native';
+import Ionicons from '@expo/vector-icons/Ionicons';
+import { FlatList, Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
 import { Chip } from '@/components/chip';
@@ -8,20 +9,28 @@ import { FriendRow } from '@/components/friend-row';
 import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
 import { ScreenHeader } from '@/components/screen-header';
-import { TextField } from '@/components/text-field';
+import { SearchField } from '@/components/search-field';
+import { ThemedText } from '@/components/themed-text';
 import { useFriends, useInteractions } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
 import type { Friend } from '@/types/models';
-import { collectGroups, indexLastInteractions } from '@/utils/derived';
+import { collectGroups, contactStatus, indexLastInteractions } from '@/utils/derived';
+import {
+  FRIEND_SORT_LABEL,
+  type FriendSort,
+  NEXT_FRIEND_SORT,
+  sortFriends,
+} from '@/utils/insights';
 import { useNow } from '@/utils/use-now';
 
 export default function FriendsScreen() {
   const friends = useFriends();
   const interactions = useInteractions();
-  const { spacing } = useTheme();
+  const { colors, radius, spacing } = useTheme();
 
   const [search, setSearch] = useState('');
   const [selectedGroup, setSelectedGroup] = useState<string>('all');
+  const [sort, setSort] = useState<FriendSort>('name');
 
   const groups = useMemo(() => collectGroups(friends), [friends]);
   const lastMap = useMemo(() => indexLastInteractions(interactions), [interactions]);
@@ -47,8 +56,8 @@ export default function FriendsScreen() {
       list = list.filter((f) => f.name.toLowerCase().includes(q));
     }
 
-    return [...list].sort((a, b) => a.name.localeCompare(b.name));
-  }, [friends, activeFriends, archivedFriends, selectedGroup, search]);
+    return sortFriends(list, lastMap, sort);
+  }, [activeFriends, archivedFriends, selectedGroup, search, lastMap, sort]);
 
   const subtitle = `${activeFriends.length} ${
     activeFriends.length === 1 ? 'person' : 'people'
@@ -67,25 +76,21 @@ export default function FriendsScreen() {
                 icon="cloud-download-outline"
                 accessibilityLabel="Import contacts"
                 tone="neutral"
+                size={20}
                 onPress={() => router.push('/import-contacts' as any)}
               />
               <IconButton
-                icon="person-add-outline"
+                icon="person-add"
                 accessibilityLabel="Add friend"
                 tone="primary"
+                size={20}
                 onPress={() => router.push('/friend/edit')}
               />
             </View>
           }
         />
 
-        <TextField
-          label=""
-          value={search}
-          onChangeText={setSearch}
-          placeholder="Search friends"
-          clearButtonMode="while-editing"
-        />
+        <SearchField value={search} onChangeText={setSearch} placeholder="Search friends" />
 
         {/* Group chips */}
         <ScrollView
@@ -96,6 +101,25 @@ export default function FriendsScreen() {
             { gap: spacing.xs, paddingBottom: spacing.md },
           ]}
         >
+          <Pressable
+            onPress={() => setSort((s) => NEXT_FRIEND_SORT[s])}
+            accessibilityRole="button"
+            accessibilityLabel={`Sort: ${FRIEND_SORT_LABEL[sort]}. Tap to change`}
+            style={({ pressed }) => [
+              styles.sortButton,
+              {
+                borderRadius: radius.pill,
+                borderColor: colors.border,
+                paddingHorizontal: spacing.md,
+                opacity: pressed ? 0.8 : 1,
+              },
+            ]}
+          >
+            <Ionicons name="swap-vertical" size={15} color={colors.primary} />
+            <ThemedText variant="smallStrong" color="primary" style={{ marginLeft: 4 }}>
+              {FRIEND_SORT_LABEL[sort]}
+            </ThemedText>
+          </Pressable>
           <Chip
             label="All"
             selected={selectedGroup === 'all'}
@@ -125,13 +149,14 @@ export default function FriendsScreen() {
         keyboardShouldPersistTaps="handled"
         keyboardDismissMode="on-drag"
         contentContainerStyle={{
-          paddingHorizontal: spacing.lg,
+          paddingHorizontal: spacing.sm,
           paddingBottom: spacing.xxl,
         }}
         renderItem={({ item }) => (
           <FriendRow
             friend={item}
             last={lastMap.get(item.id)}
+            status={item.archived ? 'none' : contactStatus(item, lastMap.get(item.id), now)}
             now={now}
             onPress={() => router.push(`/friend/${item.id}`)}
           />
@@ -171,5 +196,12 @@ const styles = StyleSheet.create({
   chipsRow: {
     flexDirection: 'row',
     alignItems: 'center',
+  },
+  sortButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    alignSelf: 'stretch',
+    borderWidth: 1,
+    borderStyle: 'dashed',
   },
 });

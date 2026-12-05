@@ -39,18 +39,18 @@ export function IconButton({
     { bg: string; border: string; iconColor: string }
   > = {
     neutral: {
-      bg: colors.surface,
-      border: colors.border,
+      bg: colors.surfaceAlt,
+      border: colors.surfaceAlt,
       iconColor: colors.text,
     },
     primary: {
-      bg: colors.primarySoft,
+      bg: colors.primary,
       border: colors.primary,
-      iconColor: colors.primary,
+      iconColor: colors.onPrimary,
     },
     accent: {
       bg: colors.accentSoft,
-      border: colors.accent,
+      border: colors.accentSoft,
       iconColor: colors.accent,
     },
   };
@@ -92,6 +92,7 @@ const styles = StyleSheet.create({
   },
   pressed: {
     opacity: 0.8,
+    transform: [{ scale: 0.94 }],
   },
   disabled: {
     opacity: 0.45,

@@ -9,10 +9,10 @@ export const INTERACTION_TYPES: readonly InteractionType[] = ['met', 'called', '
 
 export const INTERACTION_META: Record<
   InteractionType,
-  { label: string; past: string; icon: IconName }
+  { label: string; past: string; plan: string; icon: IconName }
 > = {
-  met: { label: 'Met', past: 'Met', icon: 'cafe-outline' },
-  called: { label: 'Call', past: 'Called', icon: 'call-outline' },
-  texted: { label: 'Text', past: 'Texted', icon: 'chatbubble-ellipses-outline' },
-  video: { label: 'Video', past: 'Video called', icon: 'videocam-outline' },
+  met: { label: 'Met', past: 'Met', plan: 'Meet up', icon: 'cafe-outline' },
+  called: { label: 'Call', past: 'Called', plan: 'Call', icon: 'call-outline' },
+  texted: { label: 'Text', past: 'Texted', plan: 'Text', icon: 'chatbubble-ellipses-outline' },
+  video: { label: 'Video', past: 'Video called', plan: 'Video call', icon: 'videocam-outline' },
 };

@@ -1,33 +1,55 @@
 import { useMemo, useState } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
-import { FlatList, Linking, Pressable, ScrollView, StyleSheet, View } from 'react-native';
+import { FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
 
-import { Card } from '@/components/card';
-import { Chip } from '@/components/chip';
+import { AgendaStrip } from '@/components/agenda-strip';
 import { EmptyState } from '@/components/empty-state';
 import { Fab } from '@/components/fab';
 import { FriendCard } from '@/components/friend-card';
 import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
 import { ScreenHeader } from '@/components/screen-header';
+import { SectionTitle } from '@/components/section-title';
+import { StatTile } from '@/components/stat-tile';
 import { ThemedText } from '@/components/themed-text';
 import { syncAllNotifications } from '@/services/notifications';
 import { useAppStore } from '@/store';
 import { appActions, useFriends, useGratitude, useInteractions } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
-import { formatDayTime } from '@/utils/dates';
-import {
-  buildDashboard,
-  type DashboardFilter,
-  filterDashboard,
-  firstName,
-  upcomingHighlights,
-} from '@/utils/derived';
-import { INTERACTION_META } from '@/utils/interaction-meta';
+import { buildDashboard, type DashboardFilter, filterDashboard } from '@/utils/derived';
+import { upcomingAgenda } from '@/utils/insights';
 import { useNow } from '@/utils/use-now';
 
-export default function HomeScreen() {
+const SECTION_TITLE: Record<DashboardFilter, string> = {
+  all: 'Everyone',
+  attention: 'Needs some love',
+  planned: 'Planned catch-ups',
+  birthdays: 'Birthdays in the next month',
+};
+
+const EMPTY_FILTER: Record<
+  Exclude<DashboardFilter, 'all'>,
+  { icon: 'checkmark-circle-outline' | 'calendar-outline' | 'gift-outline'; title: string; message: string }
+> = {
+  attention: {
+    icon: 'checkmark-circle-outline',
+    title: 'All caught up!',
+    message: 'No friends are overdue or due soon right now.',
+  },
+  planned: {
+    icon: 'calendar-outline',
+    title: 'Nothing planned yet',
+    message: 'Open any friend profile to schedule your next catch-up.',
+  },
+  birthdays: {
+    icon: 'gift-outline',
+    title: 'No upcoming birthdays',
+    message: 'No friends have a birthday in the next 30 days.',
+  },
+};
+
+export default function TodayScreen() {
   const friends = useFriends();
   const interactions = useInteractions();
   const gratitudeList = useGratitude();
@@ -40,179 +62,123 @@ export default function HomeScreen() {
     () => buildDashboard(friends, interactions, gratitudeList, now),
     [friends, interactions, gratitudeList, now],
   );
+  const filteredDashboard = useMemo(() => filterDashboard(dashboard, filter), [dashboard, filter]);
+  const agenda = useMemo(() => upcomingAgenda(dashboard, now, 7), [dashboard, now]);
 
-  const filteredDashboard = useMemo(
-    () => filterDashboard(dashboard, filter),
-    [dashboard, filter],
-  );
-
-  const highlights = useMemo(
-    () => upcomingHighlights(dashboard, now),
-    [dashboard, now],
-  );
-
-  const attentionCount = useMemo(
-    () => dashboard.filter((e) => e.status === 'overdue' || e.status === 'soon').length,
-    [dashboard],
-  );
-  const plannedCount = useMemo(
-    () => dashboard.filter((e) => Boolean(e.friend.nextPlanned)).length,
-    [dashboard],
-  );
-  const birthdayCount = useMemo(
-    () =>
-      dashboard.filter((e) => e.daysUntilBirthday !== undefined && e.daysUntilBirthday <= 30)
-        .length,
+  const counts = useMemo(
+    () => ({
+      attention: filterDashboard(dashboard, 'attention').length,
+      planned: filterDashboard(dashboard, 'planned').length,
+      birthdays: filterDashboard(dashboard, 'birthdays').length,
+      overdue: dashboard.filter((e) => e.status === 'overdue').length,
+    }),
     [dashboard],
   );
 
   const hour = now.getHours();
-  const greeting =
-    hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
-
-  const overdueCount = dashboard.filter((e) => e.status === 'overdue').length;
+  const greeting = hour < 12 ? 'Good morning' : hour < 17 ? 'Good afternoon' : 'Good evening';
   const subtitle =
-    overdueCount > 0
-      ? `${overdueCount} ${
-          overdueCount === 1 ? 'friend' : 'friends'
-        } would love to hear from you`
-      : "You're nicely in touch";
+    dashboard.length === 0
+      ? 'Your people, all in one place'
+      : counts.overdue > 0
+        ? `${counts.overdue} ${counts.overdue === 1 ? 'friend' : 'friends'} would love to hear from you`
+        : "You're nicely in touch with everyone";
 
-  const hasHighlights =
-    filter === 'all' &&
-    (highlights.birthdaysSoon.length > 0 || highlights.plannedSoon.length > 0);
+  const toggle = (next: DashboardFilter) => setFilter((f) => (f === next ? 'all' : next));
 
   const handleSnooze = (friendId: string) => {
     appActions().snoozeFriend(friendId, 3);
     void syncAllNotifications(useAppStore.getState());
   };
 
+  const header = (
+    <View>
+      <ScreenHeader
+        eyebrow={greeting}
+        title="Today"
+        subtitle={subtitle}
+        right={
+          <IconButton
+            icon="person-add"
+            accessibilityLabel="Add friend"
+            tone="primary"
+            size={20}
+            onPress={() => router.push('/friend/edit')}
+          />
+        }
+      />
+
+      {dashboard.length > 0 ? (
+        <>
+          <View style={[styles.tiles, { gap: spacing.sm, marginBottom: spacing.sm }]}>
+            <StatTile
+              icon="flame"
+              tone="warning"
+              value={counts.attention}
+              label="Need love"
+              selected={filter === 'attention'}
+              onPress={() => toggle('attention')}
+            />
+            <StatTile
+              icon="calendar"
+              tone="primary"
+              value={counts.planned}
+              label="Planned"
+              selected={filter === 'planned'}
+              onPress={() => toggle('planned')}
+            />
+            <StatTile
+              icon="gift"
+              tone="accent"
+              value={counts.birthdays}
+              label="Birthdays"
+              selected={filter === 'birthdays'}
+              onPress={() => toggle('birthdays')}
+            />
+          </View>
+
+          {filter === 'all' && agenda.length > 0 ? (
+            <>
+              <SectionTitle title="This week" />
+              <AgendaStrip
+                items={agenda}
+                onPressItem={(item) => router.push(`/friend/${item.friend.id}` as any)}
+              />
+            </>
+          ) : null}
+
+          <View style={styles.listHeader}>
+            <SectionTitle title={SECTION_TITLE[filter]} />
+            {filter !== 'all' ? (
+              <Pressable
+                onPress={() => setFilter('all')}
+                hitSlop={8}
+                accessibilityRole="button"
+                style={[styles.clear, { marginTop: spacing.lg }]}
+              >
+                <ThemedText variant="smallStrong" color="primary">
+                  Show all
+                </ThemedText>
+              </Pressable>
+            ) : null}
+          </View>
+        </>
+      ) : null}
+    </View>
+  );
+
   return (
     <Screen padded={false}>
-      <View style={{ paddingHorizontal: spacing.lg, paddingTop: spacing.xs }}>
-        <ScreenHeader
-          eyebrow={greeting}
-          title="How long has it been?"
-          subtitle={subtitle}
-          right={
-            <IconButton
-              icon="person-add-outline"
-              accessibilityLabel="Add friend"
-              tone="primary"
-              onPress={() => router.push('/friend/edit')}
-            />
-          }
-        />
-
-        {dashboard.length > 0 ? (
-          <ScrollView
-            horizontal
-            showsHorizontalScrollIndicator={false}
-            contentContainerStyle={[
-              styles.filterRow,
-              { gap: spacing.xs, paddingBottom: spacing.md },
-            ]}
-          >
-            <Chip
-              label={`All (${dashboard.length})`}
-              selected={filter === 'all'}
-              onPress={() => setFilter('all')}
-            />
-            <Chip
-              label={attentionCount > 0 ? `Needs love (${attentionCount})` : 'Needs love'}
-              selected={filter === 'attention'}
-              onPress={() => setFilter('attention')}
-            />
-            <Chip
-              label={plannedCount > 0 ? `Planned (${plannedCount})` : 'Planned'}
-              selected={filter === 'planned'}
-              onPress={() => setFilter('planned')}
-            />
-            <Chip
-              label={birthdayCount > 0 ? `Birthdays (${birthdayCount})` : 'Birthdays'}
-              selected={filter === 'birthdays'}
-              onPress={() => setFilter('birthdays')}
-            />
-          </ScrollView>
-        ) : null}
-      </View>
-
       <FlatList
         data={filteredDashboard}
         keyExtractor={(item) => item.friend.id}
+        showsVerticalScrollIndicator={false}
         contentContainerStyle={{
           paddingHorizontal: spacing.lg,
-          paddingBottom: spacing.xxl + 40,
+          paddingTop: spacing.xs,
+          paddingBottom: spacing.xxl + 64,
         }}
-        ListHeaderComponent={
-          hasHighlights ? (
-            <Card
-              tone="surfaceAlt"
-              style={{ marginBottom: spacing.md, padding: spacing.md }}
-            >
-              <ThemedText
-                variant="smallStrong"
-                color="textSecondary"
-                style={{ marginBottom: spacing.xs }}
-              >
-                Coming up soon
-              </ThemedText>
-
-              {highlights.birthdaysSoon.map((item) => (
-                <Pressable
-                  key={`bday-${item.friend.id}`}
-                  onPress={() => router.push(`/friend/${item.friend.id}` as any)}
-                  style={[styles.highlightRow, { paddingVertical: spacing.xs / 2 }]}
-                >
-                  <Ionicons
-                    name="gift-outline"
-                    size={16}
-                    color={colors.accent}
-                    style={{ marginRight: spacing.xs }}
-                  />
-                  <ThemedText variant="smallStrong" color="text" style={{ flex: 1 }}>
-                    {firstName(item.friend.name)}&apos;s birthday{' '}
-                    {item.daysUntilBirthday === 0
-                      ? 'is today!'
-                      : item.daysUntilBirthday === 1
-                        ? 'is tomorrow'
-                        : `is in ${item.daysUntilBirthday} days`}
-                  </ThemedText>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={14}
-                    color={colors.textSecondary}
-                  />
-                </Pressable>
-              ))}
-
-              {highlights.plannedSoon.map((item) => (
-                <Pressable
-                  key={`plan-${item.friend.id}`}
-                  onPress={() => router.push(`/friend/${item.friend.id}` as any)}
-                  style={[styles.highlightRow, { paddingVertical: spacing.xs / 2 }]}
-                >
-                  <Ionicons
-                    name="calendar-outline"
-                    size={16}
-                    color={colors.primary}
-                    style={{ marginRight: spacing.xs }}
-                  />
-                  <ThemedText variant="small" color="text" style={{ flex: 1 }}>
-                    {INTERACTION_META[item.friend.nextPlanned!.type].label} with{' '}
-                    {firstName(item.friend.name)} ·{' '}
-                    {formatDayTime(item.friend.nextPlanned!.at, now)}
-                  </ThemedText>
-                  <Ionicons
-                    name="chevron-forward"
-                    size={14}
-                    color={colors.textSecondary}
-                  />
-                </Pressable>
-              ))}
-            </Card>
-          ) : null
-        }
+        ListHeaderComponent={header}
         renderItem={({ item }) => (
           <FriendCard
             entry={item}
@@ -221,16 +187,12 @@ export default function HomeScreen() {
             onLog={() => router.push(`/log-interaction?friendId=${item.friend.id}` as any)}
             onCall={
               item.friend.phone
-                ? () => {
-                    void Linking.openURL(`tel:${item.friend.phone}`);
-                  }
+                ? () => void Linking.openURL(`tel:${item.friend.phone}`)
                 : undefined
             }
             onText={
               item.friend.phone
-                ? () => {
-                    void Linking.openURL(`sms:${item.friend.phone}`);
-                  }
+                ? () => void Linking.openURL(`sms:${item.friend.phone}`)
                 : undefined
             }
             onSnooze={
@@ -238,14 +200,12 @@ export default function HomeScreen() {
                 ? () => handleSnooze(item.friend.id)
                 : undefined
             }
-            onGratitude={() =>
-              router.push(`/add-gratitude?friendId=${item.friend.id}` as any)
-            }
+            onGratitude={() => router.push(`/add-gratitude?friendId=${item.friend.id}` as any)}
           />
         )}
         ListEmptyComponent={
           dashboard.length === 0 ? (
-            <View style={{ gap: spacing.sm }}>
+            <View style={{ gap: spacing.md, paddingTop: spacing.xl }}>
               <EmptyState
                 icon="sparkles-outline"
                 title="Keep your people close"
@@ -255,18 +215,19 @@ export default function HomeScreen() {
               />
               <Pressable
                 onPress={() => router.push('/import-contacts' as any)}
+                accessibilityRole="button"
                 style={[
                   styles.importLink,
                   {
-                    borderColor: colors.border,
+                    backgroundColor: colors.surfaceAlt,
                     borderRadius: radius.pill,
-                    paddingVertical: spacing.sm,
+                    paddingVertical: spacing.sm + 2,
                     paddingHorizontal: spacing.lg,
                   },
                 ]}
               >
                 <Ionicons
-                  name="people-outline"
+                  name="people"
                   size={16}
                   color={colors.primary}
                   style={{ marginRight: spacing.xs }}
@@ -276,58 +237,42 @@ export default function HomeScreen() {
                 </ThemedText>
               </Pressable>
             </View>
-          ) : (
-            <EmptyState
-              icon={
-                filter === 'attention'
-                  ? 'checkmark-circle-outline'
-                  : filter === 'planned'
-                    ? 'calendar-outline'
-                    : 'gift-outline'
-              }
-              title={
-                filter === 'attention'
-                  ? 'All caught up!'
-                  : filter === 'planned'
-                    ? 'Nothing planned yet'
-                    : 'No upcoming birthdays'
-              }
-              message={
-                filter === 'attention'
-                  ? 'No friends are overdue or due soon right now.'
-                  : filter === 'planned'
-                    ? 'Open any friend profile to schedule your next catch-up.'
-                    : 'No friends have a birthday in the next 30 days.'
-              }
-              actionLabel="Show all friends"
-              onAction={() => setFilter('all')}
-            />
-          )
+          ) : filter !== 'all' ? (
+            <View style={{ paddingTop: spacing.lg }}>
+              <EmptyState
+                icon={EMPTY_FILTER[filter].icon}
+                title={EMPTY_FILTER[filter].title}
+                message={EMPTY_FILTER[filter].message}
+                actionLabel="Show everyone"
+                onAction={() => setFilter('all')}
+              />
+            </View>
+          ) : null
         }
       />
 
-      <Fab
-        label="Log a moment"
-        icon="cafe-outline"
-        onPress={() => router.push('/log-interaction')}
-      />
+      {dashboard.length > 0 ? (
+        <Fab label="Log a moment" icon="add" onPress={() => router.push('/log-interaction')} />
+      ) : null}
     </Screen>
   );
 }
 
 const styles = StyleSheet.create({
-  filterRow: {
+  tiles: {
     flexDirection: 'row',
-    alignItems: 'center',
   },
-  highlightRow: {
+  listHeader: {
     flexDirection: 'row',
     alignItems: 'center',
+    justifyContent: 'space-between',
+  },
+  clear: {
+    marginBottom: 8,
   },
   importLink: {
     alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
   },
 });

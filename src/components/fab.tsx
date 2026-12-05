@@ -13,7 +13,7 @@ export interface FabProps {
 }
 
 export function Fab({ icon = 'add', label, onPress, testID }: FabProps) {
-  const { colors, radius, spacing } = useTheme();
+  const { colors, radius, spacing, shadows } = useTheme();
 
   return (
     <Pressable
@@ -28,7 +28,7 @@ export function Fab({ icon = 'add', label, onPress, testID }: FabProps) {
           paddingHorizontal: spacing.lg,
           bottom: spacing.xl,
           right: spacing.lg,
-          shadowColor: colors.shadow,
+          ...shadows.md,
         },
         pressed && styles.pressed,
       ]}
@@ -52,11 +52,7 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
     justifyContent: 'center',
-    minHeight: 48,
-    elevation: 4,
-    shadowOffset: { width: 0, height: 4 },
-    shadowOpacity: 0.2,
-    shadowRadius: 8,
+    minHeight: 52,
     zIndex: 99,
   },
   pressed: {

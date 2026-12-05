@@ -8,9 +8,11 @@ import { relativeDays } from '@/utils/dates';
 export interface StatusPillProps {
   status: ContactStatus;
   daysUntilDue?: number;
+  /** Shorter labels for tight rows. */
+  compact?: boolean;
 }
 
-export function StatusPill({ status, daysUntilDue }: StatusPillProps) {
+export function StatusPill({ status, daysUntilDue, compact = false }: StatusPillProps) {
   const { colors, radius, spacing } = useTheme();
 
   if (status === 'none') return null;
@@ -22,12 +24,23 @@ export function StatusPill({ status, daysUntilDue }: StatusPillProps) {
   if (status === 'overdue') {
     bg = colors.warningSoft;
     textColor = 'warning';
-    label = "It's been a while";
+    label = compact
+      ? `${Math.abs(daysUntilDue ?? 0)}d overdue`
+      : "It's been a while";
   } else if (status === 'soon') {
     bg = colors.secondarySoft;
     textColor = 'text';
     const d = daysUntilDue ?? 0;
-    label = d === 0 ? 'Due today' : d === 1 ? 'Due tomorrow' : `Due in ${d} days`;
+    label =
+      d === 0
+        ? 'Due today'
+        : d === 1
+          ? compact
+            ? 'Tomorrow'
+            : 'Due tomorrow'
+          : compact
+            ? `In ${d}d`
+            : `Due in ${d} days`;
   } else if (status === 'snoozed') {
     bg = colors.surfaceAlt;
     textColor = 'textSecondary';

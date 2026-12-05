@@ -3,46 +3,60 @@ import { Pressable, StyleSheet, View } from 'react-native';
 
 import { Avatar } from './avatar';
 import { ThemedText } from './themed-text';
-import { useTheme } from '@/theme/use-theme';
+import { STATUS_COLOR, useTheme } from '@/theme/use-theme';
 import type { Friend, Interaction } from '@/types/models';
-import { formatLastContact } from '@/utils/derived';
+import { type ContactStatus, formatLastContact } from '@/utils/derived';
 
 export interface FriendRowProps {
   friend: Friend;
   last?: Interaction;
+  status?: ContactStatus;
   now: Date;
   onPress: () => void;
 }
 
-export function FriendRow({ friend, last, now, onPress }: FriendRowProps) {
+export function FriendRow({ friend, last, status = 'none', now, onPress }: FriendRowProps) {
   const { colors, radius, spacing } = useTheme();
+  const showDot = status === 'overdue' || status === 'soon';
 
   return (
     <Pressable
       onPress={onPress}
+      accessibilityRole="button"
+      accessibilityLabel={`Open ${friend.name}`}
       style={({ pressed }) => [
         styles.row,
         {
-          backgroundColor: colors.surface,
-          borderColor: colors.border,
           borderRadius: radius.md,
-          padding: spacing.md,
-          marginBottom: spacing.sm,
+          paddingVertical: spacing.sm + 2,
+          paddingHorizontal: spacing.sm,
         },
-        pressed && styles.pressed,
+        pressed && { backgroundColor: colors.surfaceAlt },
       ]}
     >
-      <Avatar name={friend.name} photoUri={friend.photoUri} size={46} />
+      <View>
+        <Avatar name={friend.name} photoUri={friend.photoUri} size={48} />
+        {showDot ? (
+          <View
+            accessibilityLabel={status === 'overdue' ? 'Overdue' : 'Due soon'}
+            style={[
+              styles.dot,
+              {
+                backgroundColor: colors[STATUS_COLOR[status]],
+                borderColor: colors.background,
+              },
+            ]}
+          />
+        ) : null}
+      </View>
       <View style={[styles.info, { marginLeft: spacing.md }]}>
         <View style={styles.nameRow}>
-          <ThemedText variant="bodyStrong">{friend.name}</ThemedText>
+          <ThemedText variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
+            {friend.name}
+          </ThemedText>
           {friend.archived ? (
-            <ThemedText
-              variant="small"
-              color="textSecondary"
-              style={{ marginLeft: spacing.xs }}
-            >
-              (Archived)
+            <ThemedText variant="small" color="textSecondary" style={{ marginLeft: spacing.xs }}>
+              · Archived
             </ThemedText>
           ) : null}
         </View>
@@ -55,7 +69,7 @@ export function FriendRow({ friend, last, now, onPress }: FriendRowProps) {
         name="chevron-forward"
         size={18}
         color={colors.textSecondary}
-        style={{ marginLeft: spacing.xs }}
+        style={{ marginLeft: spacing.xs, opacity: 0.6 }}
       />
     </Pressable>
   );
@@ -65,7 +79,6 @@ const styles = StyleSheet.create({
   row: {
     flexDirection: 'row',
     alignItems: 'center',
-    borderWidth: 1,
   },
   info: {
     flex: 1,
@@ -75,7 +88,13 @@ const styles = StyleSheet.create({
     flexDirection: 'row',
     alignItems: 'center',
   },
-  pressed: {
-    opacity: 0.82,
+  dot: {
+    position: 'absolute',
+    right: -1,
+    bottom: -1,
+    width: 15,
+    height: 15,
+    borderRadius: 8,
+    borderWidth: 2.5,
   },
 });
