@@ -1,17 +1,35 @@
 import { Platform } from 'react-native';
 import * as Notifications from 'expo-notifications';
-import { addDays, parseISO, setHours, setMinutes, setSeconds } from 'date-fns';
+import {
+  addDays,
+  addMinutes,
+  format,
+  parseISO,
+  subDays,
+} from 'date-fns';
 
 import type { AppState } from '@/store/types';
-import { birthdayInYear, birthdayMonthDay } from '@/utils/dates';
+import type { Friend } from '@/types/models';
+import { birthdayInYear, birthdayMonthDay, daysSince, matchBirthday } from '@/utils/dates';
 import { firstName, indexLastInteractions, isSnoozed } from '@/utils/derived';
 import { INTERACTION_META } from '@/utils/interaction-meta';
 
-// Initialize foreground notification handler and Android channel when not on web
+/** Android channels, one per kind of reminder, so each can be muted separately in system settings. */
+export const CHANNELS = {
+  birthdays: { id: 'birthdays', name: 'Birthdays', description: 'Heads-ups and birthday-day reminders' },
+  plans: { id: 'plans', name: 'Planned catch-ups', description: 'Reminders before calls and meetups you planned' },
+  nudges: { id: 'nudges', name: 'Stay-in-touch nudges', description: 'When it is time to reach out to someone' },
+  gratitude: { id: 'gratitude', name: 'Daily gratitude', description: 'Your evening gratitude prompt' },
+} as const;
+
+type ChannelId = keyof typeof CHANNELS;
+
+/** The single channel used before reminders were split by kind. */
+const LEGACY_CHANNEL_ID = 'keepsake-reminders';
+
 if (Platform.OS !== 'web') {
   Notifications.setNotificationHandler({
     handleNotification: async () => ({
-      shouldShowAlert: true,
       shouldPlaySound: true,
       shouldSetBadge: false,
       shouldShowBanner: true,
@@ -20,12 +38,19 @@ if (Platform.OS !== 'web') {
   });
 
   if (Platform.OS === 'android') {
-    void Notifications.setNotificationChannelAsync('keepsake-reminders', {
-      name: 'Keepsake Reminders',
-      importance: Notifications.AndroidImportance.HIGH,
-      vibrationPattern: [0, 250, 250, 250],
-      lightColor: '#D2573F',
-    });
+    void Notifications.deleteNotificationChannelAsync(LEGACY_CHANNEL_ID).catch(() => {});
+    for (const channel of Object.values(CHANNELS)) {
+      void Notifications.setNotificationChannelAsync(channel.id, {
+        name: channel.name,
+        description: channel.description,
+        importance:
+          channel.id === 'gratitude'
+            ? Notifications.AndroidImportance.DEFAULT
+            : Notifications.AndroidImportance.HIGH,
+        vibrationPattern: [0, 250, 250, 250],
+        lightColor: '#D2573F',
+      });
+    }
   }
 }
 
@@ -64,6 +89,13 @@ export function parseTime(
   };
 }
 
+/** `day` at the given time of day. */
+function atTime(day: Date, time: { hour: number; minute: number }): Date {
+  const d = new Date(day);
+  d.setHours(time.hour, time.minute, 0, 0);
+  return d;
+}
+
 export function getNextBirthdayDate(
   birthday: string | undefined,
   now: Date,
@@ -74,11 +106,7 @@ export function getNextBirthdayDate(
   const md = birthdayMonthDay(birthday);
   if (!md) return undefined;
 
-  const at = (year: number) => {
-    const d = birthdayInYear(md.month, md.day, year);
-    d.setHours(hour, minute, 0, 0);
-    return d;
-  };
+  const at = (year: number) => atTime(birthdayInYear(md.month, md.day, year), { hour, minute });
 
   let candidate = at(now.getFullYear());
   if (candidate <= now) {
@@ -86,6 +114,170 @@ export function getNextBirthdayDate(
   }
 
   return candidate;
+}
+
+/** One reminder to schedule. `url` is the in-app route opened when it is tapped. */
+export interface PlannedNotification {
+  kind: 'birthday' | 'plan' | 'nudge';
+  channel: ChannelId;
+  date: Date;
+  title: string;
+  body: string;
+  url: string;
+  friendId: string;
+}
+
+const friendUrl = (f: Friend) => `/friend/${f.id}`;
+
+function birthdayReminders(
+  friend: Friend,
+  now: Date,
+  headsUpDays: number,
+  time: { hour: number; minute: number },
+): PlannedNotification[] {
+  const md = friend.birthday ? birthdayMonthDay(friend.birthday) : undefined;
+  if (!md) return [];
+  const birthYear = matchBirthday(friend.birthday!)?.year;
+  const name = firstName(friend.name);
+  const out: PlannedNotification[] = [];
+
+  // This year's and next year's birthday, so a heads-up for an early-January
+  // birthday still gets scheduled in late December.
+  for (const year of [now.getFullYear(), now.getFullYear() + 1]) {
+    const day = birthdayInYear(md.month, md.day, year);
+    const age = birthYear !== undefined ? year - birthYear : undefined;
+    const base = { kind: 'birthday' as const, channel: 'birthdays' as const, url: friendUrl(friend), friendId: friend.id };
+
+    out.push({
+      ...base,
+      date: atTime(day, time),
+      title: `🎂 It's ${name}'s birthday!`,
+      body:
+        age !== undefined && age > 0
+          ? `${name} turns ${age} today. Send a wish or give them a call.`
+          : `Send ${name} a birthday wish today.`,
+    });
+    if (headsUpDays >= 1) {
+      out.push({
+        ...base,
+        date: atTime(subDays(day, 1), time),
+        title: `${name}'s birthday is tomorrow`,
+        body: 'A little heads-up so you are ready with a wish.',
+      });
+    }
+    if (headsUpDays >= 7) {
+      out.push({
+        ...base,
+        date: atTime(subDays(day, 7), time),
+        title: `${name}'s birthday is in a week`,
+        body: `${format(day, 'EEEE, d MMM')}. Time to think about a card, gift or plan.`,
+      });
+    }
+  }
+  return out;
+}
+
+function planReminders(
+  friend: Friend,
+  leadMinutes: number,
+  time: { hour: number; minute: number },
+): PlannedNotification[] {
+  const plan = friend.nextPlanned;
+  if (!plan?.at) return [];
+  const at = parseISO(plan.at);
+  if (Number.isNaN(at.getTime())) return [];
+
+  const name = firstName(friend.name);
+  const what = INTERACTION_META[plan.type]?.plan ?? 'Catch up';
+  const clock = format(at, 'h:mm a');
+  const base = { kind: 'plan' as const, channel: 'plans' as const, url: friendUrl(friend), friendId: friend.id };
+  const leadAt = addMinutes(at, -leadMinutes);
+  const out: PlannedNotification[] = [];
+
+  // Morning-of overview, when it comes meaningfully before the lead reminder.
+  const morning = atTime(at, time);
+  if (morning < addMinutes(leadAt, -60)) {
+    out.push({
+      ...base,
+      date: morning,
+      title: `Today: ${what} with ${name}`,
+      body: `Planned for ${clock}. Tap to look over your notes first.`,
+    });
+  }
+
+  const leadLabel =
+    leadMinutes === 0
+      ? undefined
+      : leadMinutes < 60
+        ? `${leadMinutes} minutes`
+        : `${leadMinutes / 60} ${leadMinutes === 60 ? 'hour' : 'hours'}`;
+  out.push({
+    ...base,
+    date: leadAt,
+    title: leadLabel ? `${what} with ${name} at ${clock}` : `Time to ${what.toLowerCase()} ${name}`,
+    body: leadLabel ? `Coming up in ${leadLabel}.` : `Your planned ${what.toLowerCase()} is now.`,
+  });
+  return out;
+}
+
+function nudgeReminder(
+  friend: Friend,
+  lastDate: string | undefined,
+  now: Date,
+  time: { hour: number; minute: number },
+): PlannedNotification | undefined {
+  if (!friend.repeatEveryDays || friend.repeatEveryDays <= 0) return undefined;
+  // A catch-up is already planned, so a "reach out" nudge would be noise.
+  if (friend.nextPlanned?.at && parseISO(friend.nextPlanned.at) > now) return undefined;
+
+  const due = isSnoozed(friend, now)
+    ? parseISO(friend.snoozedUntil!)
+    : addDays(parseISO(lastDate ?? friend.createdAt), friend.repeatEveryDays);
+  const date = atTime(due, time);
+
+  const name = firstName(friend.name);
+  const gap = lastDate ? daysSince(lastDate, date) : undefined;
+  return {
+    kind: 'nudge',
+    channel: 'nudges',
+    date,
+    title: `Catch up with ${name}?`,
+    body:
+      gap !== undefined
+        ? `It's been ${gap} days since you last connected. A quick message could make their day.`
+        : `You haven't logged a moment with ${name} yet. Why not reach out?`,
+    url: friendUrl(friend),
+    friendId: friend.id,
+  };
+}
+
+/** Pending local notifications are capped by the OS (64 on iOS); keep a margin and the daily prompt. */
+export const MAX_SCHEDULED = 60;
+
+/**
+ * Every future dated reminder for `state`, soonest first and capped at
+ * MAX_SCHEDULED, so a long friend list can't crowd out the next birthday or plan.
+ */
+export function planNotifications(state: AppState, now: Date): PlannedNotification[] {
+  const { friends, interactions, settings } = state;
+  const time = parseTime(settings.reminderTime, 10, 0);
+  const lastBy = indexLastInteractions(interactions);
+  const all: PlannedNotification[] = [];
+
+  for (const friend of friends) {
+    if (friend.archived) continue;
+    if (settings.birthdayRemindersEnabled) {
+      all.push(...birthdayReminders(friend, now, settings.birthdayHeadsUpDays ?? 1, time));
+    }
+    all.push(...planReminders(friend, settings.planReminderMinutes ?? 60, time));
+    const nudge = nudgeReminder(friend, lastBy.get(friend.id)?.date, now, time);
+    if (nudge) all.push(nudge);
+  }
+
+  return all
+    .filter((n) => !Number.isNaN(n.date.getTime()) && n.date > now)
+    .sort((a, b) => a.date.getTime() - b.date.getTime())
+    .slice(0, MAX_SCHEDULED);
 }
 
 let syncQueue: Promise<void> = Promise.resolve();
@@ -113,114 +305,37 @@ async function syncAllNotificationsNow(state: AppState, now: Date): Promise<void
     return;
   }
 
-  const { friends, interactions, settings } = state;
-  const activeFriends = friends.filter((f) => !f.archived);
-  const lastByFriend = indexLastInteractions(interactions);
-  const reminderTime = parseTime(settings.reminderTime, 10, 0);
-
-  let scheduledCount = 0;
-  const MAX_SCHEDULED = 50;
-
-  // 1. Cadence Due Reminders
-  for (const friend of activeFriends) {
-    if (scheduledCount >= MAX_SCHEDULED) break;
-    if (!friend.repeatEveryDays || friend.repeatEveryDays <= 0) continue;
-
-    let targetDate: Date;
-    if (isSnoozed(friend, now)) {
-      targetDate = parseISO(friend.snoozedUntil!);
-    } else {
-      const last = lastByFriend.get(friend.id);
-      const baseDate = parseISO(last?.date ?? friend.createdAt);
-      const rawTarget = addDays(baseDate, friend.repeatEveryDays);
-      targetDate = setSeconds(
-        setMinutes(setHours(rawTarget, reminderTime.hour), reminderTime.minute),
-        0,
-      );
-    }
-
-    if (targetDate > now) {
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: 'Keeping in touch',
-          body: `It's been a while since you spoke with ${firstName(friend.name)}.`,
-          data: { friendId: friend.id, type: 'cadence' },
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DATE,
-          date: targetDate,
-          channelId: 'keepsake-reminders',
-        },
-      });
-      scheduledCount++;
-    }
+  for (const n of planNotifications(state, now)) {
+    await Notifications.scheduleNotificationAsync({
+      content: {
+        title: n.title,
+        body: n.body,
+        data: { url: n.url, friendId: n.friendId, type: n.kind },
+      },
+      trigger: {
+        type: Notifications.SchedulableTriggerInputTypes.DATE,
+        date: n.date,
+        channelId: CHANNELS[n.channel].id,
+      },
+    });
   }
 
-  // 2. Planned Contact Reminders
-  for (const friend of activeFriends) {
-    if (scheduledCount >= MAX_SCHEDULED) break;
-    if (!friend.nextPlanned?.at) continue;
-
-    const plannedDate = parseISO(friend.nextPlanned.at);
-    if (plannedDate > now) {
-      const meta = INTERACTION_META[friend.nextPlanned.type];
-      const typeLabel = meta ? meta.label.toLowerCase() : 'moment';
-      await Notifications.scheduleNotificationAsync({
-        content: {
-          title: 'Planned connection',
-          body: `Planned ${typeLabel} with ${firstName(friend.name)} coming up.`,
-          data: { friendId: friend.id, type: 'planned' },
-        },
-        trigger: {
-          type: Notifications.SchedulableTriggerInputTypes.DATE,
-          date: plannedDate,
-          channelId: 'keepsake-reminders',
-        },
-      });
-      scheduledCount++;
-    }
-  }
-
-  // 3. Birthday Reminders
-  if (settings.birthdayRemindersEnabled) {
-    for (const friend of activeFriends) {
-      if (scheduledCount >= MAX_SCHEDULED) break;
-      if (!friend.birthday) continue;
-
-      const nextBday = getNextBirthdayDate(friend.birthday, now, 9, 0);
-      if (nextBday && nextBday > now) {
-        await Notifications.scheduleNotificationAsync({
-          content: {
-            title: 'Birthday today! 🎂',
-            body: `Today is ${firstName(friend.name)}'s birthday.`,
-            data: { friendId: friend.id, type: 'birthday' },
-          },
-          trigger: {
-            type: Notifications.SchedulableTriggerInputTypes.DATE,
-            date: nextBday,
-            channelId: 'keepsake-reminders',
-          },
-        });
-        scheduledCount++;
-      }
-    }
-  }
-
-  // 4. Daily Gratitude Prompt
-  if (settings.dailyPromptEnabled && scheduledCount < MAX_SCHEDULED) {
+  const { settings } = state;
+  if (settings.dailyPromptEnabled) {
     const promptTime = parseTime(settings.dailyPromptTime, 20, 0);
     await Notifications.scheduleNotificationAsync({
       content: {
         title: 'A moment of gratitude 🌿',
         body: "What is one thing you're thankful for today?",
-        data: { type: 'daily-gratitude' },
+        data: { url: '/add-gratitude', type: 'daily-gratitude' },
       },
       trigger: {
         type: Notifications.SchedulableTriggerInputTypes.DAILY,
         hour: promptTime.hour,
         minute: promptTime.minute,
-        channelId: 'keepsake-reminders',
+        channelId: CHANNELS.gratitude.id,
       },
     });
   }
 }
+

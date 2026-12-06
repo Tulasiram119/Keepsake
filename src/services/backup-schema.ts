@@ -126,6 +126,17 @@ export function sanitizeBackupSettings(raw: unknown): Partial<Settings> {
   if (typeof r.reminderTime === 'string' && TIME_RE.test(r.reminderTime)) {
     out.reminderTime = r.reminderTime;
   }
+  if (r.birthdayHeadsUpDays === 0 || r.birthdayHeadsUpDays === 1 || r.birthdayHeadsUpDays === 7) {
+    out.birthdayHeadsUpDays = r.birthdayHeadsUpDays;
+  }
+  if (
+    r.planReminderMinutes === 0 ||
+    r.planReminderMinutes === 30 ||
+    r.planReminderMinutes === 60 ||
+    r.planReminderMinutes === 120
+  ) {
+    out.planReminderMinutes = r.planReminderMinutes;
+  }
   if (typeof r.theme === 'string' && (THEMES as string[]).includes(r.theme)) {
     out.theme = r.theme as Settings['theme'];
   }

@@ -26,13 +26,26 @@ import {
   useSettings,
 } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
-import type { Settings, ThemePreference } from '@/types/models';
+import type { BirthdayHeadsUp, PlanReminderLead, Settings, ThemePreference } from '@/types/models';
 
 const REMINDER_TIME_OPTIONS = [
   { label: '9:00 AM', value: '09:00' },
   { label: '10:00 AM', value: '10:00' },
   { label: '12:00 PM', value: '12:00' },
   { label: '6:00 PM', value: '18:00' },
+];
+
+const BIRTHDAY_HEADS_UP_OPTIONS: { label: string; value: BirthdayHeadsUp }[] = [
+  { label: 'On the day', value: 0 },
+  { label: 'Day before too', value: 1 },
+  { label: 'A week ahead too', value: 7 },
+];
+
+const PLAN_LEAD_OPTIONS: { label: string; value: PlanReminderLead }[] = [
+  { label: 'At the time', value: 0 },
+  { label: '30 min before', value: 30 },
+  { label: '1 hour before', value: 60 },
+  { label: '2 hours before', value: 120 },
 ];
 
 const DAILY_PROMPT_TIME_OPTIONS = [
@@ -211,14 +224,14 @@ export default function SettingsScreen() {
         {/* Reminder Time */}
         <View style={{ marginBottom: spacing.md }}>
           <ThemedText variant="smallStrong" style={{ marginBottom: spacing.xs / 2 }}>
-            Stay-in-touch time
+            Reminder time
           </ThemedText>
           <ThemedText
             variant="small"
             color="textSecondary"
             style={{ marginBottom: spacing.xs }}
           >
-            When to deliver stay-in-touch cadence nudges.
+            When stay-in-touch nudges, birthday reminders and the morning-of plan overview arrive.
           </ThemedText>
           <View style={[styles.chipsRow, { gap: spacing.xs }]}>
             {REMINDER_TIME_OPTIONS.map((opt) => (
@@ -247,7 +260,7 @@ export default function SettingsScreen() {
           <View style={{ flex: 1, paddingRight: spacing.md }}>
             <ThemedText variant="bodyStrong">Birthday reminders</ThemedText>
             <ThemedText variant="small" color="textSecondary">
-              Notify at 9:00 AM on your friends&apos; birthdays.
+              On the day, plus an optional heads-up beforehand.
             </ThemedText>
           </View>
           <Switch
@@ -256,6 +269,44 @@ export default function SettingsScreen() {
             trackColor={{ false: colors.surfaceAlt, true: colors.primary }}
             thumbColor={colors.surface}
           />
+        </View>
+
+        {settings.birthdayRemindersEnabled ? (
+          <View style={[styles.chipsRow, { gap: spacing.xs, marginTop: -spacing.xs, marginBottom: spacing.md }]}>
+            {BIRTHDAY_HEADS_UP_OPTIONS.map((opt) => (
+              <Chip
+                key={opt.value}
+                label={opt.label}
+                selected={settings.birthdayHeadsUpDays === opt.value}
+                onPress={() => handleSettingChange({ birthdayHeadsUpDays: opt.value })}
+              />
+            ))}
+          </View>
+        ) : null}
+
+        {/* Planned catch-up reminders */}
+        <View
+          style={{
+            borderTopWidth: StyleSheet.hairlineWidth,
+            borderColor: colors.border,
+            paddingTop: spacing.md,
+            marginBottom: spacing.md,
+          }}
+        >
+          <ThemedText variant="bodyStrong">Planned catch-ups</ThemedText>
+          <ThemedText variant="small" color="textSecondary" style={{ marginBottom: spacing.xs }}>
+            How early to remind you before a call or meetup you planned.
+          </ThemedText>
+          <View style={[styles.chipsRow, { gap: spacing.xs }]}>
+            {PLAN_LEAD_OPTIONS.map((opt) => (
+              <Chip
+                key={opt.value}
+                label={opt.label}
+                selected={settings.planReminderMinutes === opt.value}
+                onPress={() => handleSettingChange({ planReminderMinutes: opt.value })}
+              />
+            ))}
+          </View>
         </View>
 
         {/* Daily Gratitude Prompt */}

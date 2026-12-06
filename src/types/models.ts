@@ -48,10 +48,17 @@ export interface GratitudeEntry {
 
 export type ThemePreference = 'warm-light' | 'warm-dark' | 'system';
 
+/** Extra birthday heads-up: none (day only), the day before, or a week before (plus the day before). */
+export type BirthdayHeadsUp = 0 | 1 | 7;
+/** Minutes before a planned contact to send a reminder; 0 = at the planned time. */
+export type PlanReminderLead = 0 | 30 | 60 | 120;
+
 export interface Settings {
   dailyPromptEnabled: boolean;
   dailyPromptTime: string;
   birthdayRemindersEnabled: boolean;
+  birthdayHeadsUpDays: BirthdayHeadsUp;
+  planReminderMinutes: PlanReminderLead;
   reminderTime: string;
   theme: ThemePreference;
   lastBackupAt?: ISODate;

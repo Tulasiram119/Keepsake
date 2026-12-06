@@ -6,6 +6,8 @@ export const DEFAULT_SETTINGS: Settings = {
   dailyPromptEnabled: false,
   dailyPromptTime: '20:00',
   birthdayRemindersEnabled: true,
+  birthdayHeadsUpDays: 1,
+  planReminderMinutes: 60,
   reminderTime: '10:00',
   theme: 'system',
   lastBackupAt: undefined,

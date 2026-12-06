@@ -2,7 +2,13 @@ import * as Notifications from 'expo-notifications';
 
 import { DEFAULT_SETTINGS } from '@/store/defaults';
 import type { AppState } from '@/store/types';
-import { getNextBirthdayDate, syncAllNotifications } from '../notifications';
+import type { Friend, Interaction, Settings } from '@/types/models';
+import {
+  getNextBirthdayDate,
+  MAX_SCHEDULED,
+  planNotifications,
+  syncAllNotifications,
+} from '../notifications';
 
 describe('getNextBirthdayDate', () => {
   it('calculates the next upcoming birthday for MM-DD format', () => {
@@ -30,77 +36,156 @@ describe('getNextBirthdayDate', () => {
   });
 });
 
+const day = (m: number, d: number, h = 0, min = 0) => new Date(2026, m - 1, d, h, min);
+
+function stateWith(friends: Friend[], settings: Partial<Settings> = {}, interactions: Interaction[] = []) {
+  return {
+    friends,
+    interactions,
+    gratitude: [],
+    settings: { ...DEFAULT_SETTINGS, ...settings },
+  } as unknown as AppState;
+}
+
+function friend(overrides: Partial<Friend> = {}): Friend {
+  const created = day(10, 1).toISOString();
+  return { id: 'f1', name: 'Priya Sharma', createdAt: created, updatedAt: created, ...overrides };
+}
+
+describe('planNotifications', () => {
+  const now = day(10, 5, 12);
+
+  it('gives birthday reminders on the day with age, plus the chosen heads-ups', () => {
+    const plan = planNotifications(
+      stateWith([friend({ birthday: '1995-10-20' })], { birthdayHeadsUpDays: 7, reminderTime: '10:00' }),
+      now,
+    ).filter((n) => n.date.getFullYear() === 2026);
+
+    expect(plan.map((n) => n.date)).toEqual([day(10, 13, 10), day(10, 19, 10), day(10, 20, 10)]);
+    expect(plan[0].title).toBe("Priya's birthday is in a week");
+    expect(plan[1].title).toBe("Priya's birthday is tomorrow");
+    expect(plan[2].body).toContain('turns 31');
+    expect(plan.every((n) => n.channel === 'birthdays' && n.url === '/friend/f1')).toBe(true);
+  });
+
+  it('sends only the on-the-day birthday reminder without heads-ups', () => {
+    const plan = planNotifications(
+      stateWith([friend({ birthday: '10-20' })], { birthdayHeadsUpDays: 0 }),
+      now,
+    ).filter((n) => n.date.getFullYear() === 2026);
+    expect(plan).toHaveLength(1);
+    expect(plan[0].body).toBe('Send Priya a birthday wish today.');
+  });
+
+  it('sends a morning overview and a lead reminder before a planned call', () => {
+    const plan = planNotifications(
+      stateWith(
+        [friend({ nextPlanned: { at: day(10, 9, 18).toISOString(), type: 'called' } })],
+        { planReminderMinutes: 60, reminderTime: '10:00' },
+      ),
+      now,
+    );
+    expect(plan.map((n) => [n.date, n.title])).toEqual([
+      [day(10, 9, 10), 'Today: Call with Priya'],
+      [day(10, 9, 17), 'Call with Priya at 6:00 PM'],
+    ]);
+    expect(plan[1].body).toBe('Coming up in 1 hour.');
+  });
+
+  it('skips the morning overview when the plan is early in the day', () => {
+    const plan = planNotifications(
+      stateWith(
+        [friend({ nextPlanned: { at: day(10, 9, 10, 30).toISOString(), type: 'met' } })],
+        { planReminderMinutes: 0, reminderTime: '10:00' },
+      ),
+      now,
+    );
+    expect(plan).toHaveLength(1);
+    expect(plan[0].title).toBe('Time to meet up Priya');
+  });
+
+  it('skips the stay-in-touch nudge when a catch-up is already planned', () => {
+    const plan = planNotifications(
+      stateWith([
+        friend({ repeatEveryDays: 7, nextPlanned: { at: day(10, 20, 18).toISOString(), type: 'video' } }),
+      ]),
+      now,
+    );
+    expect(plan.some((n) => n.kind === 'nudge')).toBe(false);
+  });
+
+  it('pins a snoozed nudge to the reminder time instead of the moment it was snoozed', () => {
+    const plan = planNotifications(
+      stateWith([friend({ repeatEveryDays: 7, snoozedUntil: day(10, 12, 23, 47).toISOString() })], {
+        reminderTime: '09:00',
+      }),
+      now,
+    );
+    expect(plan).toHaveLength(1);
+    expect(plan[0].date).toEqual(day(10, 12, 9));
+    expect(plan[0].body).toContain("haven't logged a moment");
+  });
+
+  it('mentions how long it has been since the last moment', () => {
+    const last: Interaction = {
+      id: 'i1',
+      friendId: 'f1',
+      type: 'called',
+      date: day(10, 1, 10).toISOString(),
+      createdAt: day(10, 1).toISOString(),
+      updatedAt: day(10, 1).toISOString(),
+    };
+    const plan = planNotifications(stateWith([friend({ repeatEveryDays: 14 })], {}, [last]), now);
+    expect(plan[0].date).toEqual(day(10, 15, 10));
+    expect(plan[0].body).toContain("It's been 14 days");
+  });
+
+  it('keeps the soonest reminders when there are more than the cap, ignoring archived friends', () => {
+    const many = Array.from({ length: MAX_SCHEDULED + 10 }, (_, i) =>
+      friend({ id: `f${i}`, name: `Friend ${i}`, repeatEveryDays: 10 + i }),
+    );
+    const archived = friend({ id: 'gone', archived: true, birthday: '10-06' });
+    const soonBirthday = friend({ id: 'bday', birthday: '10-07' });
+    const plan = planNotifications(
+      stateWith([...many, archived, soonBirthday], { birthdayHeadsUpDays: 0 }),
+      now,
+    );
+
+    expect(plan).toHaveLength(MAX_SCHEDULED);
+    expect(plan[0].friendId).toBe('bday');
+    expect(plan.some((n) => n.friendId === 'gone')).toBe(false);
+    const times = plan.map((n) => n.date.getTime());
+    expect([...times].sort((a, b) => a - b)).toEqual(times);
+  });
+});
+
 describe('syncAllNotifications', () => {
   beforeEach(() => {
     jest.clearAllMocks();
   });
 
-  it('cancels existing and schedules cadence, planned contact, and daily prompt', async () => {
-    const mockState: Partial<AppState> = {
-      friends: [
-        {
-          id: 'f1',
-          name: 'Priya',
-          createdAt: '2026-10-01T00:00:00.000Z',
-          updatedAt: '2026-10-01T00:00:00.000Z',
-          repeatEveryDays: 7,
-          nextPlanned: {
-            at: '2026-10-09T18:00:00.000Z',
-            type: 'called',
-          },
-          birthday: '10-20',
-        },
-      ],
-      interactions: [],
-      gratitude: [],
-      settings: {
-        ...DEFAULT_SETTINGS,
-        dailyPromptEnabled: true,
-        birthdayRemindersEnabled: true,
-      },
-    };
+  it('replaces scheduled reminders with the plan plus the daily prompt, on the right channels', async () => {
+    const state = stateWith(
+      [friend({ birthday: '10-20', nextPlanned: { at: day(10, 9, 18).toISOString(), type: 'called' } })],
+      { dailyPromptEnabled: true },
+    );
+    const now = day(10, 5, 12);
+    const expected = planNotifications(state, now);
 
-    const now = new Date('2026-10-05T00:00:00.000Z');
-    await syncAllNotifications(mockState as AppState, now);
+    await syncAllNotifications(state, now);
 
     expect(Notifications.cancelAllScheduledNotificationsAsync).toHaveBeenCalledTimes(1);
-    // Should have scheduled cadence, planned contact, birthday, and daily prompt
-    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(4);
-  });
-
-  it('respects snoozedUntil for cadence reminders', async () => {
-    const mockState: Partial<AppState> = {
-      friends: [
-        {
-          id: 'f1',
-          name: 'Priya',
-          createdAt: '2026-10-01T00:00:00.000Z',
-          updatedAt: '2026-10-01T00:00:00.000Z',
-          repeatEveryDays: 7,
-          snoozedUntil: '2026-10-12T10:00:00.000Z',
-        },
-      ],
-      interactions: [],
-      gratitude: [],
-      settings: {
-        ...DEFAULT_SETTINGS,
-        dailyPromptEnabled: false,
-        birthdayRemindersEnabled: false,
-      },
-    };
-
-    const now = new Date('2026-10-05T00:00:00.000Z');
-    await syncAllNotifications(mockState as AppState, now);
-
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledTimes(expected.length + 1);
     expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(
       expect.objectContaining({
-        content: expect.objectContaining({
-          title: 'Keeping in touch',
-        }),
-        trigger: expect.objectContaining({
-          type: 'date',
-          date: new Date('2026-10-12T10:00:00.000Z'),
-        }),
+        content: expect.objectContaining({ data: expect.objectContaining({ url: '/friend/f1' }) }),
+        trigger: expect.objectContaining({ type: 'date', channelId: 'plans' }),
+      }),
+    );
+    expect(Notifications.scheduleNotificationAsync).toHaveBeenCalledWith(
+      expect.objectContaining({
+        content: expect.objectContaining({ data: expect.objectContaining({ url: '/add-gratitude' }) }),
+        trigger: expect.objectContaining({ type: 'daily', channelId: 'gratitude' }),
       }),
     );
   });

@@ -14,13 +14,14 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 
-import { Platform, StyleSheet } from 'react-native';
+import { AppState, Platform, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
 import { syncAllNotifications } from '@/services/notifications';
 import { useAppStore } from '@/store';
 import { useHasHydrated } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
+import { useNotificationNavigation } from '@/utils/use-notification-navigation';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -35,6 +36,18 @@ export default function RootLayout() {
 
   const hasHydrated = useHasHydrated();
   const { scheme, colors, fonts } = useTheme();
+  const ready = fontsLoaded && hasHydrated;
+
+  useNotificationNavigation(ready);
+
+  // Re-plan reminders whenever the app returns, so upcoming ones roll forward.
+  useEffect(() => {
+    if (!ready || Platform.OS === 'web') return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state === 'active') void syncAllNotifications(useAppStore.getState());
+    });
+    return () => sub.remove();
+  }, [ready]);
 
   useEffect(() => {
     if (fontsLoaded && hasHydrated) {
