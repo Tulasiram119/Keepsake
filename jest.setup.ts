@@ -7,6 +7,8 @@ jest.mock('expo-crypto', () => ({
 jest.mock('expo-notifications', () => ({
   setNotificationHandler: jest.fn(),
   setNotificationChannelAsync: jest.fn().mockResolvedValue(null),
+  deleteNotificationChannelAsync: jest.fn().mockResolvedValue(undefined),
+  DEFAULT_ACTION_IDENTIFIER: 'expo.modules.notifications.actions.DEFAULT',
   getPermissionsAsync: jest.fn().mockResolvedValue({ status: 'granted', granted: true }),
   requestPermissionsAsync: jest.fn().mockResolvedValue({ status: 'granted', granted: true }),
   scheduleNotificationAsync: jest.fn().mockResolvedValue('test-notification-id'),

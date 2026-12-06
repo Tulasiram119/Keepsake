@@ -1,8 +1,15 @@
-import { differenceInCalendarDays, parseISO } from 'date-fns';
+import { differenceInCalendarDays, isSameDay, parseISO, subMonths } from 'date-fns';
 
-import type { Friend, ID, ISODate, Interaction, InteractionType } from '@/types/models';
+import type {
+  Friend,
+  GratitudeEntry,
+  ID,
+  ISODate,
+  Interaction,
+  InteractionType,
+} from '@/types/models';
 import { daysSince } from '@/utils/dates';
-import type { DashboardEntry } from '@/utils/derived';
+import { type DashboardEntry, upcomingImportantDates } from '@/utils/derived';
 
 /**
  * How far through their stay-in-touch rhythm a friend is: 0 right after
@@ -61,7 +68,8 @@ export function friendStats(interactions: Interaction[], now: Date): FriendStats
 
 export type AgendaItem =
   | { kind: 'plan'; key: string; friend: Friend; daysAway: number; at: ISODate; type: InteractionType }
-  | { kind: 'birthday'; key: string; friend: Friend; daysAway: number };
+  | { kind: 'birthday'; key: string; friend: Friend; daysAway: number }
+  | { kind: 'date'; key: string; friend: Friend; daysAway: number; label: string; years?: number };
 
 /** Plans and birthdays in the next `withinDays` days, soonest first. */
 export function upcomingAgenda(
@@ -98,11 +106,23 @@ export function upcomingAgenda(
         daysAway: e.daysUntilBirthday,
       });
     }
+    for (const { item, occurrence } of upcomingImportantDates(e.friend, now)) {
+      if (occurrence.daysAway > withinDays) break;
+      items.push({
+        kind: 'date',
+        key: `date-${e.friend.id}-${item.id}`,
+        friend: e.friend,
+        daysAway: occurrence.daysAway,
+        label: item.label,
+        years: occurrence.years,
+      });
+    }
   }
   return items.sort((a, b) => {
     if (a.daysAway !== b.daysAway) return a.daysAway - b.daysAway;
-    // Same day: birthdays first, then plans by time.
-    if (a.kind !== b.kind) return a.kind === 'birthday' ? -1 : 1;
+    // Same day: birthdays, then other dates, then plans by time.
+    const rank = { birthday: 0, date: 1, plan: 2 } as const;
+    if (a.kind !== b.kind) return rank[a.kind] - rank[b.kind];
     if (a.kind === 'plan' && b.kind === 'plan') return a.at.localeCompare(b.at);
     return a.friend.name.localeCompare(b.friend.name);
   });
@@ -159,7 +179,8 @@ export function suggestReachOuts(
 ): ReachOutSuggestion[] {
   const out: ReachOutSuggestion[] = [];
   for (const entry of entries) {
-    const { friend, status, daysUntilDue, daysSinceContact, daysUntilBirthday } = entry;
+    const { friend, status, daysUntilDue, daysSinceContact, daysUntilBirthday, nextImportantDate } =
+      entry;
     if (status === 'snoozed') continue;
 
     if (friend.nextPlanned?.at) {
@@ -187,6 +208,15 @@ export function suggestReachOuts(
             ? "It's their birthday today"
             : `Birthday in ${daysUntilBirthday} ${daysUntilBirthday === 1 ? 'day' : 'days'}`,
       };
+    } else if (nextImportantDate && nextImportantDate.occurrence.daysAway <= 3) {
+      const away = nextImportantDate.occurrence.daysAway;
+      suggestion = {
+        score: 85 - away,
+        reason:
+          away === 0
+            ? `${nextImportantDate.item.label} is today`
+            : `${nextImportantDate.item.label} in ${away} ${away === 1 ? 'day' : 'days'}`,
+      };
     } else if (!friend.repeatEveryDays && daysSinceContact !== undefined && daysSinceContact >= 45) {
       suggestion = {
         score: 50 + daysSinceContact / 10,
@@ -206,4 +236,52 @@ export function suggestReachOuts(
   return out
     .sort((a, b) => b.score - a.score || a.entry.friend.name.localeCompare(b.entry.friend.name))
     .slice(0, limit);
+}
+
+export type Memory =
+  | { kind: 'moment'; key: string; when: string; date: ISODate; interaction: Interaction; friend: Friend }
+  | { kind: 'gratitude'; key: string; when: string; date: ISODate; entry: GratitudeEntry; friends: Friend[] };
+
+/** Which look-back a date matches: this calendar day in an earlier year, or exactly 1 or 6 months ago. */
+function lookBack(date: Date, now: Date): { when: string; rank: number } | undefined {
+  const years = now.getFullYear() - date.getFullYear();
+  if (years > 0 && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()) {
+    return { when: years === 1 ? 'A year ago today' : `${years} years ago today`, rank: years };
+  }
+  if (isSameDay(date, subMonths(now, 6))) return { when: '6 months ago', rank: 0.5 };
+  if (isSameDay(date, subMonths(now, 1))) return { when: 'A month ago', rank: 0.1 };
+  return undefined;
+}
+
+/**
+ * "On this day": moments and gratitude from this calendar day in earlier
+ * years, or exactly 6 or 1 months ago. Furthest back first.
+ */
+export function onThisDay(
+  interactions: Interaction[],
+  gratitude: GratitudeEntry[],
+  friends: Friend[],
+  now: Date,
+): Memory[] {
+  const byId = new Map(friends.map((f) => [f.id, f]));
+  const found: (Memory & { rank: number })[] = [];
+
+  for (const i of interactions) {
+    const friend = byId.get(i.friendId);
+    const match = friend ? lookBack(parseISO(i.date), now) : undefined;
+    if (friend && match) {
+      found.push({ kind: 'moment', key: `m-${i.id}`, when: match.when, date: i.date, interaction: i, friend, rank: match.rank });
+    }
+  }
+  for (const g of gratitude) {
+    const match = lookBack(parseISO(g.date), now);
+    if (match) {
+      const linked = g.friendIds.map((id) => byId.get(id)).filter((f): f is Friend => Boolean(f));
+      found.push({ kind: 'gratitude', key: `g-${g.id}`, when: match.when, date: g.date, entry: g, friends: linked, rank: match.rank });
+    }
+  }
+
+  return found
+    .sort((a, b) => b.rank - a.rank || (a.date < b.date ? -1 : 1))
+    .map(({ rank: _rank, ...memory }) => memory as Memory);
 }

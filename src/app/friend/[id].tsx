@@ -10,6 +10,8 @@ import { CadenceMeter } from "@/components/cadence-meter";
 import { Card } from "@/components/card";
 import { Chip } from "@/components/chip";
 import { EmptyState } from "@/components/empty-state";
+import { FriendNotesCard } from "@/components/friend-notes-card";
+import { ImportantDatesCard } from "@/components/important-dates-card";
 import { GratitudeCard } from "@/components/gratitude-card";
 import { IconButton } from "@/components/icon-button";
 import { PlanContactPanel } from "@/components/plan-contact-panel";
@@ -47,6 +49,7 @@ import {
 } from "@/utils/derived";
 import { cadenceProgress, friendStats } from "@/utils/insights";
 import { type IconName, INTERACTION_META } from "@/utils/interaction-meta";
+import { PLAN_REPEAT_LABEL } from "@/utils/plans";
 import { useNow } from "@/utils/use-now";
 
 export default function FriendDetailScreen() {
@@ -242,6 +245,13 @@ export default function FriendDetailScreen() {
         />
       </View>
 
+      {/* Your own words about them, front and centre */}
+      <FriendNotesCard
+        name={friend.name}
+        notes={friend.notes}
+        onSave={(notes) => appActions().updateFriend(friend.id, { notes })}
+      />
+
       {/* Inline Planning Panel (shown right under the actions) */}
       {isPlanning ? (
         <PlanContactPanel friend={friend} onDone={() => setIsPlanning(false)} />
@@ -386,7 +396,11 @@ export default function FriendDetailScreen() {
           </View>
           <View style={{ flex: 1, marginLeft: spacing.md }}>
             <ThemedText variant="smallStrong" color="textSecondary">
-              {friend.nextPlanned ? "Next catch-up" : "Nothing planned yet"}
+              {friend.nextPlanned
+                ? friend.nextPlanned.repeat
+                  ? `Next catch-up · ${PLAN_REPEAT_LABEL[friend.nextPlanned.repeat].toLowerCase()}`
+                  : "Next catch-up"
+                : "Nothing planned yet"}
             </ThemedText>
             <ThemedText variant="bodyStrong">
               {friend.nextPlanned
@@ -398,19 +412,17 @@ export default function FriendDetailScreen() {
         </Card>
       ) : null}
 
-      {/* Notes Card */}
-      {friend.notes ? (
-        <Card tone="surface" style={{ marginBottom: spacing.lg }}>
-          <ThemedText
-            variant="smallStrong"
-            color="textSecondary"
-            style={{ marginBottom: spacing.xs }}
-          >
-            Notes
-          </ThemedText>
-          <ThemedText variant="body">{friend.notes}</ThemedText>
-        </Card>
-      ) : null}
+      {/* Important dates */}
+      <SectionTitle
+        title="Important dates"
+        actionLabel="+ Add"
+        onAction={() => router.push(`/friend/edit?id=${friend.id}` as any)}
+      />
+      <ImportantDatesCard
+        friend={friend}
+        now={now}
+        onPress={() => router.push(`/friend/edit?id=${friend.id}` as any)}
+      />
 
       {/* Moments Section */}
       <SectionTitle

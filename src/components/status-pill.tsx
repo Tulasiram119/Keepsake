@@ -3,7 +3,6 @@ import { StyleSheet, View } from 'react-native';
 import { ThemedText } from './themed-text';
 import { useTheme } from '@/theme/use-theme';
 import type { ContactStatus } from '@/utils/derived';
-import { relativeDays } from '@/utils/dates';
 
 export interface StatusPillProps {
   status: ContactStatus;

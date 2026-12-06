@@ -3,6 +3,8 @@ import { Alert, Platform, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { Avatar } from '@/components/avatar';
+import { BirthdayField } from '@/components/birthday-field';
+import { ImportantDatesEditor } from '@/components/important-dates-editor';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { IconButton } from '@/components/icon-button';
@@ -15,10 +17,12 @@ import { pickFriendPhotoAsync } from '@/services/photos';
 import { useAppStore } from '@/store';
 import { appActions, useFriend, useFriends } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
+import type { ImportantDate } from '@/types/models';
 import { confirm } from '@/utils/confirm';
 import { isValidBirthday } from '@/utils/dates';
-import { collectGroups } from '@/utils/derived';
+import { collectGroups, groupKey } from '@/utils/derived';
 import { haptics } from '@/utils/haptics';
+import { showToast } from '@/utils/toast';
 
 export default function FriendEditScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -35,6 +39,9 @@ export default function FriendEditScreen() {
   const [group, setGroup] = useState(existing?.group ?? '');
   const [howWeMet, setHowWeMet] = useState(existing?.howWeMet ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
+  const [importantDates, setImportantDates] = useState<ImportantDate[]>(
+    existing?.importantDates ?? [],
+  );
 
   const existingRepeat = existing?.repeatEveryDays;
   const initialChip =
@@ -54,10 +61,13 @@ export default function FriendEditScreen() {
   // Validation
   const trimmedName = name.trim();
   const birthdayTrimmed = birthday.trim();
-  const birthdayError =
-    birthdayTrimmed.length > 0 && !isValidBirthday(birthdayTrimmed)
-      ? 'Use MM-DD or YYYY-MM-DD'
-      : undefined;
+  // The picker only produces valid values; an unreadable legacy value is kept as-is unless cleared.
+  const birthdayToSave =
+    birthdayTrimmed === ''
+      ? undefined
+      : isValidBirthday(birthdayTrimmed)
+        ? birthdayTrimmed
+        : existing?.birthday;
 
   let repeatDaysVal: number | undefined;
   let customDaysError: string | undefined;
@@ -75,7 +85,7 @@ export default function FriendEditScreen() {
     }
   }
 
-  const canSave = trimmedName.length > 0 && !birthdayError && !customDaysError;
+  const canSave = trimmedName.length > 0 && !customDaysError;
 
   const handlePickPhoto = async (source: 'library' | 'camera') => {
     const res = await pickFriendPhotoAsync(source);
@@ -101,11 +111,12 @@ export default function FriendEditScreen() {
       name: trimmedName,
       photoUri,
       phone: phone.trim() || undefined,
-      birthday: birthdayTrimmed || undefined,
+      birthday: birthdayToSave,
       group: group.trim() || undefined,
       howWeMet: howWeMet.trim() || undefined,
       notes: notes.trim() || undefined,
       repeatEveryDays: repeatDaysVal,
+      importantDates: importantDates.length > 0 ? importantDates : undefined,
     };
 
     if (isEditing && id) {
@@ -122,6 +133,7 @@ export default function FriendEditScreen() {
   const handleArchiveToggle = () => {
     if (!id || !existing) return;
     appActions().setArchived(id, !existing.archived);
+    void syncAllNotifications(useAppStore.getState());
     router.back();
   };
 
@@ -130,14 +142,27 @@ export default function FriendEditScreen() {
     const ok = await confirm({
       title: `Delete ${existing.name}?`,
       message:
-        'Their logged moments will be removed. Gratitude notes stay in your journal as general gratitude.',
+        'Their logged moments will be removed. Gratitude notes stay in your journal. You can undo this for a few seconds.',
       confirmLabel: 'Delete',
       destructive: true,
     });
     if (ok) {
       haptics.warning();
-      appActions().deleteFriend(id);
+      const deleted = appActions().deleteFriend(id);
+      void syncAllNotifications(useAppStore.getState());
       router.dismissTo('/(tabs)/friends');
+      if (deleted) {
+        showToast({
+          icon: 'trash-outline',
+          text: `Deleted ${existing.name}`,
+          actionLabel: 'Undo',
+          onAction: () => {
+            appActions().restoreFriend(deleted);
+            void syncAllNotifications(useAppStore.getState());
+            haptics.success();
+          },
+        });
+      }
     }
   };
 
@@ -196,14 +221,9 @@ export default function FriendEditScreen() {
         keyboardType="phone-pad"
       />
 
-      <TextField
-        label="Birthday"
-        value={birthday}
-        onChangeText={setBirthday}
-        placeholder="MM-DD or YYYY-MM-DD"
-        error={birthdayError}
-        hint="Optional. Used for reminder countdowns."
-      />
+      <BirthdayField value={birthday} onChange={setBirthday} />
+
+      <ImportantDatesEditor value={importantDates} onChange={setImportantDates} />
 
       {/* Group */}
       <View style={{ marginBottom: spacing.md }}>
@@ -225,7 +245,7 @@ export default function FriendEditScreen() {
               <Chip
                 key={g}
                 label={g}
-                selected={group.trim().toLowerCase() === g.toLowerCase()}
+                selected={groupKey(group) === groupKey(g)}
                 onPress={() => setGroup(g)}
               />
             ))}

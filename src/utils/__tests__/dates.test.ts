@@ -8,6 +8,9 @@ import {
   relativeDays,
   setHour,
   shiftDays,
+  nextOccurrence,
+  toBirthdayString,
+  yearsLabel,
 } from '@/utils/dates';
 
 const now = new Date(2026, 9, 7, 10, 0, 0); // 7 Oct 2026, 10:00 local
@@ -71,5 +74,56 @@ describe('birthdays', () => {
     expect(daysUntilBirthday('10-07', now)).toBe(0);
     expect(daysUntilBirthday('10-19', now)).toBe(12);
     expect(daysUntilBirthday('1990-10-06', now)).toBe(364);
+  });
+});
+
+describe('birthday edge cases', () => {
+  it('rejects days that do not exist in the month', () => {
+    expect(isValidBirthday('02-31')).toBe(false);
+    expect(isValidBirthday('04-31')).toBe(false);
+    expect(isValidBirthday('2023-02-29')).toBe(false);
+    expect(isValidBirthday('02-29')).toBe(true);
+    expect(isValidBirthday('2024-02-29')).toBe(true);
+  });
+
+  it('counts a Feb 29 birthday down to Feb 28 in non-leap years', () => {
+    const now = new Date(2027, 1, 20, 12);
+    expect(daysUntilBirthday('02-29', now)).toBe(8);
+  });
+});
+
+describe('toBirthdayString', () => {
+  it('stores the year only when known', () => {
+    const d = new Date(1994, 2, 12);
+    expect(toBirthdayString(d, true)).toBe('1994-03-12');
+    expect(toBirthdayString(d, false)).toBe('03-12');
+    expect(isValidBirthday(toBirthdayString(d, false))).toBe(true);
+  });
+});
+
+describe('nextOccurrence', () => {
+  const now = new Date(2026, 9, 7, 15);
+
+  it('finds the next yearly occurrence and counts the years', () => {
+    expect(nextOccurrence('2016-10-07', true, now)).toEqual({
+      date: new Date(2026, 9, 7),
+      daysAway: 0,
+      years: 10,
+    });
+    const passed = nextOccurrence('2020-03-01', true, now);
+    expect(passed?.date).toEqual(new Date(2027, 2, 1));
+    expect(passed?.years).toBe(7);
+  });
+
+  it('returns one-off dates until they pass', () => {
+    expect(nextOccurrence('2026-10-20', false, now)?.daysAway).toBe(13);
+    expect(nextOccurrence('2026-10-06', false, now)).toBeUndefined();
+  });
+
+  it('labels whole years only', () => {
+    expect(yearsLabel(1)).toBe('1 year');
+    expect(yearsLabel(5)).toBe('5 years');
+    expect(yearsLabel(0)).toBeUndefined();
+    expect(yearsLabel(undefined)).toBeUndefined();
   });
 });

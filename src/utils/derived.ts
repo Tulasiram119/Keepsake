@@ -1,8 +1,15 @@
 import { addDays, differenceInCalendarDays, parseISO } from 'date-fns';
 
-import type { Friend, GratitudeEntry, ID, ISODate, Interaction } from '@/types/models';
-import { daysSince, daysUntilBirthday, relativeDays } from '@/utils/dates';
+import type { Friend, GratitudeEntry, ID, ImportantDate, ISODate, Interaction } from '@/types/models';
+import {
+  daysSince,
+  daysUntilBirthday,
+  nextOccurrence,
+  type Occurrence,
+  relativeDays,
+} from '@/utils/dates';
 import { INTERACTION_META } from '@/utils/interaction-meta';
+import { normalize } from '@/utils/search';
 
 export type ContactStatus = 'none' | 'ok' | 'soon' | 'overdue' | 'snoozed';
 export const DUE_SOON_DAYS = 2;
@@ -81,6 +88,24 @@ export function generalGratitude(gratitude: GratitudeEntry[]): GratitudeEntry[] 
   return gratitude.filter((g) => g.friendIds.length === 0).sort(byDateDesc);
 }
 
+export interface UpcomingDate {
+  item: ImportantDate;
+  occurrence: Occurrence;
+}
+
+/** A friend's important dates that are still ahead, soonest first. */
+export function upcomingImportantDates(friend: Friend, now: Date): UpcomingDate[] {
+  const out: UpcomingDate[] = [];
+  for (const item of friend.importantDates ?? []) {
+    const occurrence = nextOccurrence(item.date, item.yearly, now);
+    if (occurrence) out.push({ item, occurrence });
+  }
+  return out.sort(
+    (a, b) =>
+      a.occurrence.daysAway - b.occurrence.daysAway || a.item.label.localeCompare(b.item.label),
+  );
+}
+
 export interface DashboardEntry {
   friend: Friend;
   last?: Interaction;
@@ -88,6 +113,8 @@ export interface DashboardEntry {
   daysSinceContact?: number;
   daysUntilDue?: number;
   daysUntilBirthday?: number;
+  /** The soonest upcoming important date, if any. */
+  nextImportantDate?: UpcomingDate;
   latestGratitude?: GratitudeEntry;
 }
 
@@ -139,6 +166,7 @@ export function buildDashboard(
         daysSinceContact: last ? daysSince(last.date, now) : undefined,
         daysUntilDue: due,
         daysUntilBirthday: safeDaysUntilBirthday(friend.birthday, now),
+        nextImportantDate: upcomingImportantDates(friend, now)[0],
         latestGratitude: gratitudeBy.get(friend.id),
       };
     })
@@ -213,8 +241,51 @@ export function statusMessage(
   return undefined;
 }
 
+/** Groups that differ only in case, spacing or accents are the same group. */
+export function groupKey(group: string): string {
+  return normalize(group).replace(/\s+/g, ' ').trim();
+}
+
+/** Tidies spacing in a group name: trims and collapses runs of spaces. */
+const tidyGroup = (group: string) => group.replace(/\s+/g, ' ').trim();
+
+/**
+ * The display name for each group: the spelling most friends use, then one
+ * starting with a capital, then alphabetical.
+ */
+export function canonicalGroupNames(friends: Friend[]): Map<string, string> {
+  const counts = new Map<string, Map<string, number>>();
+  for (const f of friends) {
+    if (!f.group) continue;
+    const name = tidyGroup(f.group);
+    if (!name) continue;
+    const key = groupKey(name);
+    const spellings = counts.get(key) ?? new Map<string, number>();
+    spellings.set(name, (spellings.get(name) ?? 0) + 1);
+    counts.set(key, spellings);
+  }
+  const startsUpper = (s: string) => s[0] !== s[0].toLowerCase();
+  const names = new Map<string, string>();
+  for (const [key, spellings] of counts) {
+    const best = [...spellings.entries()].sort(
+      ([a, ca], [b, cb]) =>
+        cb - ca || Number(startsUpper(b)) - Number(startsUpper(a)) || a.localeCompare(b),
+    )[0][0];
+    names.set(key, best);
+  }
+  return names;
+}
+
+/** Friends with every group spelled the canonical way; unchanged friends keep their identity. */
+export function withCanonicalGroups(friends: Friend[], updatedAt: string): Friend[] {
+  const names = canonicalGroupNames(friends);
+  return friends.map((f) => {
+    if (!f.group) return f;
+    const canonical = names.get(groupKey(f.group));
+    return canonical && canonical !== f.group ? { ...f, group: canonical, updatedAt } : f;
+  });
+}
+
 export function collectGroups(friends: Friend[]): string[] {
-  const set = new Set<string>();
-  for (const f of friends) if (f.group) set.add(f.group);
-  return [...set].sort((a, b) => a.localeCompare(b));
+  return [...canonicalGroupNames(friends).values()].sort((a, b) => a.localeCompare(b));
 }

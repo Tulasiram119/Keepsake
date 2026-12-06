@@ -24,6 +24,16 @@ import {
 } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
 
+/** Alert.alert is a no-op on web, so its button callbacks never run there. */
+function notifyThenClose(title: string, message: string) {
+  if (Platform.OS === 'web') {
+    window.alert(`${title}\n\n${message}`);
+    router.back();
+    return;
+  }
+  Alert.alert(title, message, [{ text: 'OK', onPress: () => router.back() }]);
+}
+
 export default function ImportPreviewScreen() {
   const staged = getStagedBackup();
   const currentFriends = useFriends();
@@ -99,15 +109,9 @@ export default function ImportPreviewScreen() {
       }
       clearStagedBackup();
 
-      Alert.alert(
+      notifyThenClose(
         'Import Successful',
         `Merged ${summary.friendsAdded} new friends (${summary.friendsUpdated} updated) and ${summary.interactionsAdded} moments.`,
-        [
-          {
-            text: 'OK',
-            onPress: () => router.back(),
-          },
-        ],
       );
     } catch (err) {
       Alert.alert('Import Failed', err instanceof Error ? err.message : 'Unknown error');
@@ -125,15 +129,9 @@ export default function ImportPreviewScreen() {
       }
       clearStagedBackup();
 
-      Alert.alert(
+      notifyThenClose(
         'Restore Complete',
         `Replaced all data with backup (${summary.friendsAdded} friends, ${summary.interactionsAdded} moments).`,
-        [
-          {
-            text: 'OK',
-            onPress: () => router.back(),
-          },
-        ],
       );
     } catch (err) {
       Alert.alert('Restore Failed', err instanceof Error ? err.message : 'Unknown error');

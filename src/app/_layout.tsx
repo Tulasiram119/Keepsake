@@ -14,13 +14,15 @@ import { Stack } from 'expo-router';
 import * as SplashScreen from 'expo-splash-screen';
 import { StatusBar } from 'expo-status-bar';
 
-import { Platform, StyleSheet } from 'react-native';
+import { AppState, Platform, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { ToastHost } from '@/components/toast';
 import { syncAllNotifications } from '@/services/notifications';
 import { useAppStore } from '@/store';
 import { useHasHydrated } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
+import { useNotificationNavigation } from '@/utils/use-notification-navigation';
 
 void SplashScreen.preventAutoHideAsync();
 
@@ -35,10 +37,26 @@ export default function RootLayout() {
 
   const hasHydrated = useHasHydrated();
   const { scheme, colors, fonts } = useTheme();
+  const ready = fontsLoaded && hasHydrated;
+
+  useNotificationNavigation(ready);
+
+  // When the app returns: move passed recurring plans on and re-plan reminders.
+  useEffect(() => {
+    if (!ready) return;
+    const sub = AppState.addEventListener('change', (state) => {
+      if (state !== 'active') return;
+      useAppStore.getState().rollRecurringPlans();
+      if (Platform.OS !== 'web') void syncAllNotifications(useAppStore.getState());
+    });
+    return () => sub.remove();
+  }, [ready]);
 
   useEffect(() => {
     if (fontsLoaded && hasHydrated) {
       void SplashScreen.hideAsync();
+      useAppStore.getState().rollRecurringPlans();
+      useAppStore.getState().normalizeGroups();
       if (Platform.OS !== 'web') {
         void syncAllNotifications(useAppStore.getState());
       }
@@ -100,6 +118,7 @@ export default function RootLayout() {
           options={{ presentation: 'modal' }}
         />
       </Stack>
+      <ToastHost />
     </ThemeProvider>
     </GestureHandlerRootView>
   );

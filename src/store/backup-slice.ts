@@ -1,3 +1,6 @@
+import { sanitizeBackupSettings } from '@/services/backup-schema';
+import { withCanonicalGroups } from '@/utils/derived';
+
 import type { BackupSlice, SliceCreator } from './types';
 
 export const createBackupSlice: SliceCreator<BackupSlice> = (set) => ({
@@ -12,7 +15,7 @@ export const createBackupSlice: SliceCreator<BackupSlice> = (set) => ({
     };
 
     set((state) => {
-      const backupSettings = backup.data.settings ?? {};
+      const backupSettings = sanitizeBackupSettings(backup.data.settings);
       const updatedSettings = {
         ...state.settings,
         ...backupSettings,
@@ -29,7 +32,7 @@ export const createBackupSlice: SliceCreator<BackupSlice> = (set) => ({
           gratitudeUpdated: 0,
         };
         return {
-          friends: [...backup.data.friends],
+          friends: withCanonicalGroups([...backup.data.friends], new Date().toISOString()),
           interactions: [...backup.data.interactions],
           gratitude: [...backup.data.gratitude],
           settings: updatedSettings,
@@ -76,7 +79,8 @@ export const createBackupSlice: SliceCreator<BackupSlice> = (set) => ({
       }
 
       return {
-        friends: Array.from(friendMap.values()),
+        // Merging can bring in "work" next to an existing "Work".
+        friends: withCanonicalGroups(Array.from(friendMap.values()), new Date().toISOString()),
         interactions: Array.from(interactionMap.values()),
         gratitude: Array.from(gratitudeMap.values()),
         settings: {

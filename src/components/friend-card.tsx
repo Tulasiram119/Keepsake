@@ -81,6 +81,10 @@ export function FriendCard({
   const gentle = statusMessage(entry);
   const progress = cadenceProgress(friend, last, now);
   const showBirthdaySoon = daysUntilBirthday !== undefined && daysUntilBirthday <= 14;
+  const soonDate =
+    entry.nextImportantDate && entry.nextImportantDate.occurrence.daysAway <= 14
+      ? entry.nextImportantDate
+      : undefined;
   const ring =
     status === 'overdue' || status === 'soon' ? colors[STATUS_COLOR[status]] : undefined;
 
@@ -114,11 +118,11 @@ export function FriendCard({
         </View>
       ) : null}
 
-      {friend.nextPlanned || showBirthdaySoon ? (
+      {friend.nextPlanned || showBirthdaySoon || soonDate ? (
         <View style={[styles.metaRow, { marginTop: spacing.sm, gap: spacing.md }]}>
           {friend.nextPlanned ? (
             <MetaTag
-              icon="calendar"
+              icon={friend.nextPlanned.repeat ? 'repeat' : 'calendar'}
               color="primary"
               text={`${INTERACTION_META[friend.nextPlanned.type].plan} · ${formatDayTime(
                 friend.nextPlanned.at,
@@ -136,6 +140,19 @@ export function FriendCard({
                   : daysUntilBirthday === 1
                     ? 'Birthday tomorrow'
                     : `Birthday in ${daysUntilBirthday}d`
+              }
+            />
+          ) : null}
+          {soonDate ? (
+            <MetaTag
+              icon="star"
+              color="secondary"
+              text={
+                soonDate.occurrence.daysAway === 0
+                  ? `${soonDate.item.label} today`
+                  : soonDate.occurrence.daysAway === 1
+                    ? `${soonDate.item.label} tomorrow`
+                    : `${soonDate.item.label} in ${soonDate.occurrence.daysAway}d`
               }
             />
           ) : null}

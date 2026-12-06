@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import * as Contacts from 'expo-contacts';
 import { router } from 'expo-router';
@@ -60,11 +60,62 @@ function formatContactBirthday(
   return isValidBirthday(candidate) ? candidate : undefined;
 }
 
+interface ContactsLoad {
+  denied: boolean;
+  contacts: ImportableContact[];
+}
+
+/** Asks for permission and reads the device contacts, flagging ones already added. */
+async function readContacts(
+  existingNames: Set<string>,
+  existingPhones: Set<string>,
+): Promise<ContactsLoad> {
+  try {
+    const { status } = await Contacts.requestPermissionsAsync();
+    if (status !== 'granted') return { denied: true, contacts: [] };
+
+    const { data } = await Contacts.getContactsAsync({
+      fields: [
+        Contacts.Fields.Name,
+        Contacts.Fields.PhoneNumbers,
+        Contacts.Fields.Birthday,
+        Contacts.Fields.Image,
+      ],
+    });
+
+    const mapped: ImportableContact[] = [];
+    for (let idx = 0; idx < data.length; idx++) {
+      const c = data[idx];
+      const name = c.name?.trim();
+      if (!name) continue;
+      const phone = c.phoneNumbers?.[0]?.number?.trim() || undefined;
+      const normPhone = normalizePhone(phone);
+      const alreadyAdded =
+        existingNames.has(name.toLowerCase()) ||
+        (normPhone.length >= 7 && existingPhones.has(normPhone));
+
+      mapped.push({
+        key: c.id || `${name}-${idx}`,
+        name,
+        phone,
+        birthday: formatContactBirthday(c.birthday),
+        photoUri: c.image?.uri,
+        alreadyAdded,
+      });
+    }
+
+    mapped.sort((a, b) => a.name.localeCompare(b.name));
+    return { denied: false, contacts: mapped };
+  } catch {
+    return { denied: false, contacts: [] };
+  }
+}
+
 export default function ImportContactsModal() {
   const existingFriends = useFriends();
   const { colors, radius, spacing } = useTheme();
 
-  const [loading, setLoading] = useState(true);
+  const [loading, setLoading] = useState(Platform.OS !== 'web');
   const [denied, setDenied] = useState(false);
   const [contacts, setContacts] = useState<ImportableContact[]>([]);
   const [search, setSearch] = useState('');
@@ -86,64 +137,27 @@ export default function ImportContactsModal() {
     [existingFriends],
   );
 
-  const loadContacts = useCallback(async () => {
-    if (Platform.OS === 'web') {
-      setLoading(false);
-      return;
-    }
-
-    setLoading(true);
-    setDenied(false);
-    try {
-      const { status } = await Contacts.requestPermissionsAsync();
-      if (status !== 'granted') {
-        setDenied(true);
-        setLoading(false);
-        return;
-      }
-
-      const { data } = await Contacts.getContactsAsync({
-        fields: [
-          Contacts.Fields.Name,
-          Contacts.Fields.PhoneNumbers,
-          Contacts.Fields.Birthday,
-          Contacts.Fields.Image,
-        ],
-      });
-
-      const mapped: ImportableContact[] = [];
-      for (let idx = 0; idx < data.length; idx++) {
-        const c = data[idx];
-        const name = c.name?.trim();
-        if (!name) continue;
-        const phone = c.phoneNumbers?.[0]?.number?.trim() || undefined;
-        const normPhone = normalizePhone(phone);
-        const alreadyAdded =
-          existingNames.has(name.toLowerCase()) ||
-          (normPhone.length >= 7 && existingPhones.has(normPhone));
-
-        mapped.push({
-          key: c.id || `${name}-${idx}`,
-          name,
-          phone,
-          birthday: formatContactBirthday(c.birthday),
-          photoUri: c.image?.uri,
-          alreadyAdded,
-        });
-      }
-
-      mapped.sort((a, b) => a.name.localeCompare(b.name));
-      setContacts(mapped);
-    } catch {
-      setContacts([]);
-    } finally {
-      setLoading(false);
-    }
-  }, [existingNames, existingPhones]);
+  const [reloadKey, setReloadKey] = useState(0);
 
   useEffect(() => {
-    void loadContacts();
-  }, [loadContacts]);
+    if (Platform.OS === 'web') return;
+    let cancelled = false;
+    void readContacts(existingNames, existingPhones).then((result) => {
+      if (cancelled) return;
+      setDenied(result.denied);
+      setContacts(result.contacts);
+      setLoading(false);
+    });
+    return () => {
+      cancelled = true;
+    };
+  }, [existingNames, existingPhones, reloadKey]);
+
+  const retryLoad = () => {
+    setLoading(true);
+    setDenied(false);
+    setReloadKey((k) => k + 1);
+  };
 
   const filteredContacts = useMemo(() => {
     const q = search.trim().toLowerCase();
@@ -290,7 +304,7 @@ export default function ImportContactsModal() {
             title="Contacts permission needed"
             message="Allow Keepsake to read your contacts in Settings so you can pick friends to import."
             actionLabel="Try again"
-            onAction={() => void loadContacts()}
+            onAction={retryLoad}
           />
         </View>
       ) : (

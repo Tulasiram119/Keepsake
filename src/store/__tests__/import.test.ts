@@ -98,4 +98,24 @@ describe('Store Backup Import Actions', () => {
     expect(useAppStore.getState().interactions).toHaveLength(1);
     expect(useAppStore.getState().gratitude).toHaveLength(1);
   });
+
+  it('merges duplicate group spellings brought in by an import', () => {
+    useAppStore.setState({
+      friends: [
+        { id: 'x', name: 'X', group: 'Work', createdAt: 't', updatedAt: '2026-01-01T00:00:00.000Z' },
+        { id: 'y', name: 'Y', group: 'Work', createdAt: 't', updatedAt: '2026-01-01T00:00:00.000Z' },
+      ],
+    });
+    useAppStore.getState().importBackup(
+      {
+        ...mockBackup,
+        data: {
+          ...mockBackup.data,
+          friends: [{ id: 'z', name: 'Z', group: 'work', createdAt: 't', updatedAt: '2026-01-01T00:00:00.000Z' }],
+        },
+      },
+      'merge',
+    );
+    expect(useAppStore.getState().friends.map((f) => f.group)).toEqual(['Work', 'Work', 'Work']);
+  });
 });

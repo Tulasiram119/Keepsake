@@ -1,11 +1,13 @@
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { useEffect } from 'react';
 import { Pressable, StyleSheet, View } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated';
 
 import { ThemedText } from './themed-text';
 import { useTheme } from '@/theme/use-theme';
 import type { IconName } from '@/utils/interaction-meta';
+import { useToastStore } from '@/utils/toast';
 
 export interface ToastMessage {
   id: number;
@@ -95,3 +97,11 @@ const styles = StyleSheet.create({
     alignItems: 'center',
   },
 });
+
+/** Renders the app-wide toast; mount once near the root. Sits above the tab bar. */
+export function ToastHost() {
+  const toast = useToastStore((s) => s.toast);
+  const dismiss = useToastStore((s) => s.dismiss);
+  const insets = useSafeAreaInsets();
+  return <Toast toast={toast} onDismiss={dismiss} bottom={insets.bottom + 88} />;
+}
