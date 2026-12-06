@@ -10,6 +10,7 @@ import { CadenceMeter } from "@/components/cadence-meter";
 import { Card } from "@/components/card";
 import { Chip } from "@/components/chip";
 import { EmptyState } from "@/components/empty-state";
+import { FriendNotesCard } from "@/components/friend-notes-card";
 import { GratitudeCard } from "@/components/gratitude-card";
 import { IconButton } from "@/components/icon-button";
 import { PlanContactPanel } from "@/components/plan-contact-panel";
@@ -242,6 +243,13 @@ export default function FriendDetailScreen() {
         />
       </View>
 
+      {/* Your own words about them, front and centre */}
+      <FriendNotesCard
+        name={friend.name}
+        notes={friend.notes}
+        onSave={(notes) => appActions().updateFriend(friend.id, { notes })}
+      />
+
       {/* Inline Planning Panel (shown right under the actions) */}
       {isPlanning ? (
         <PlanContactPanel friend={friend} onDone={() => setIsPlanning(false)} />
@@ -395,20 +403,6 @@ export default function FriendDetailScreen() {
             </ThemedText>
           </View>
           <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
-        </Card>
-      ) : null}
-
-      {/* Notes Card */}
-      {friend.notes ? (
-        <Card tone="surface" style={{ marginBottom: spacing.lg }}>
-          <ThemedText
-            variant="smallStrong"
-            color="textSecondary"
-            style={{ marginBottom: spacing.xs }}
-          >
-            Notes
-          </ThemedText>
-          <ThemedText variant="body">{friend.notes}</ThemedText>
         </Card>
       ) : null}
 
