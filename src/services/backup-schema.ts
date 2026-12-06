@@ -9,6 +9,16 @@ export const friendBackupSchema = z.object({
   photoUri: z.string().optional(),
   phone: z.string().optional(),
   birthday: z.string().optional(),
+  importantDates: z
+    .array(
+      z.object({
+        id: z.string().min(1),
+        label: z.string().min(1),
+        date: z.string(),
+        yearly: z.boolean(),
+      }),
+    )
+    .optional(),
   howWeMet: z.string().optional(),
   notes: z.string().optional(),
   group: z.string().optional(),

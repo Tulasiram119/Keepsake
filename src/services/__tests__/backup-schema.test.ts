@@ -110,3 +110,28 @@ describe('sanitizeBackupSettings', () => {
     expect(sanitizeBackupSettings(undefined)).toEqual({});
   });
 });
+
+describe('important dates in backups', () => {
+  it('accepts friends with important dates', () => {
+    const result = validateAndMigrateBackup({
+      app: 'friend-gratitude',
+      schemaVersion: 1,
+      exportedAt: '2026-10-08T12:00:00.000Z',
+      data: {
+        friends: [
+          {
+            id: 'f1',
+            name: 'Priya',
+            importantDates: [{ id: 'a', label: 'Anniversary', date: '2020-10-20', yearly: true }],
+            createdAt: '2026-01-01T00:00:00.000Z',
+            updatedAt: '2026-01-01T00:00:00.000Z',
+          },
+        ],
+        interactions: [],
+        gratitude: [],
+      },
+    });
+    expect(result.success).toBe(true);
+    if (result.success) expect(result.data.data.friends[0].importantDates).toHaveLength(1);
+  });
+});

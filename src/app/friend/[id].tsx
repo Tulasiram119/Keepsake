@@ -11,6 +11,7 @@ import { Card } from "@/components/card";
 import { Chip } from "@/components/chip";
 import { EmptyState } from "@/components/empty-state";
 import { FriendNotesCard } from "@/components/friend-notes-card";
+import { ImportantDatesCard } from "@/components/important-dates-card";
 import { GratitudeCard } from "@/components/gratitude-card";
 import { IconButton } from "@/components/icon-button";
 import { PlanContactPanel } from "@/components/plan-contact-panel";
@@ -405,6 +406,18 @@ export default function FriendDetailScreen() {
           <Ionicons name="chevron-forward" size={18} color={colors.textSecondary} />
         </Card>
       ) : null}
+
+      {/* Important dates */}
+      <SectionTitle
+        title="Important dates"
+        actionLabel="+ Add"
+        onAction={() => router.push(`/friend/edit?id=${friend.id}` as any)}
+      />
+      <ImportantDatesCard
+        friend={friend}
+        now={now}
+        onPress={() => router.push(`/friend/edit?id=${friend.id}` as any)}
+      />
 
       {/* Moments Section */}
       <SectionTitle

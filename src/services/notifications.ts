@@ -10,13 +10,24 @@ import {
 
 import type { AppState } from '@/store/types';
 import type { Friend } from '@/types/models';
-import { birthdayInYear, birthdayMonthDay, daysSince, matchBirthday } from '@/utils/dates';
+import {
+  birthdayInYear,
+  birthdayMonthDay,
+  daysSince,
+  matchBirthday,
+  nextOccurrence,
+  yearsLabel,
+} from '@/utils/dates';
 import { firstName, indexLastInteractions, isSnoozed } from '@/utils/derived';
 import { INTERACTION_META } from '@/utils/interaction-meta';
 
 /** Android channels, one per kind of reminder, so each can be muted separately in system settings. */
 export const CHANNELS = {
-  birthdays: { id: 'birthdays', name: 'Birthdays', description: 'Heads-ups and birthday-day reminders' },
+  birthdays: {
+    id: 'birthdays',
+    name: 'Birthdays & important dates',
+    description: 'Heads-ups and on-the-day reminders for birthdays, anniversaries and other dates',
+  },
   plans: { id: 'plans', name: 'Planned catch-ups', description: 'Reminders before calls and meetups you planned' },
   nudges: { id: 'nudges', name: 'Stay-in-touch nudges', description: 'When it is time to reach out to someone' },
   gratitude: { id: 'gratitude', name: 'Daily gratitude', description: 'Your evening gratitude prompt' },
@@ -118,7 +129,7 @@ export function getNextBirthdayDate(
 
 /** One reminder to schedule. `url` is the in-app route opened when it is tapped. */
 export interface PlannedNotification {
-  kind: 'birthday' | 'plan' | 'nudge';
+  kind: 'birthday' | 'date' | 'plan' | 'nudge';
   channel: ChannelId;
   date: Date;
   title: string;
@@ -172,6 +183,55 @@ function birthdayReminders(
         title: `${name}'s birthday is in a week`,
         body: `${format(day, 'EEEE, d MMM')}. Time to think about a card, gift or plan.`,
       });
+    }
+  }
+  return out;
+}
+
+function importantDateReminders(
+  friend: Friend,
+  now: Date,
+  headsUpDays: number,
+  time: { hour: number; minute: number },
+): PlannedNotification[] {
+  const name = firstName(friend.name);
+  const out: PlannedNotification[] = [];
+  for (const item of friend.importantDates ?? []) {
+    const first = nextOccurrence(item.date, item.yearly, now);
+    if (!first) continue;
+    // Yearly dates: this and the following occurrence, so heads-ups across a year boundary still land.
+    const occurrences = [first];
+    if (item.yearly) {
+      const following = nextOccurrence(item.date, true, addDays(first.date, 1));
+      if (following) occurrences.push(following);
+    }
+    for (const occ of occurrences) {
+      const years = item.yearly ? yearsLabel(occ.years) : undefined;
+      const base = { kind: 'date' as const, channel: 'birthdays' as const, url: friendUrl(friend), friendId: friend.id };
+      out.push({
+        ...base,
+        date: atTime(occ.date, time),
+        title: `⭐ Today: ${name}'s ${item.label.toLowerCase()}`,
+        body: years
+          ? `${years} today. A lovely moment to reach out.`
+          : `A lovely moment to reach out to ${name}.`,
+      });
+      if (headsUpDays >= 1) {
+        out.push({
+          ...base,
+          date: atTime(subDays(occ.date, 1), time),
+          title: `Tomorrow: ${name}'s ${item.label.toLowerCase()}`,
+          body: years ? `${years} tomorrow. A little heads-up.` : 'A little heads-up so you are ready.',
+        });
+      }
+      if (headsUpDays >= 7) {
+        out.push({
+          ...base,
+          date: atTime(subDays(occ.date, 7), time),
+          title: `In a week: ${name}'s ${item.label.toLowerCase()}`,
+          body: `${format(occ.date, 'EEEE, d MMM')}. Time to plan something thoughtful.`,
+        });
+      }
     }
   }
   return out;
@@ -268,6 +328,7 @@ export function planNotifications(state: AppState, now: Date): PlannedNotificati
     if (friend.archived) continue;
     if (settings.birthdayRemindersEnabled) {
       all.push(...birthdayReminders(friend, now, settings.birthdayHeadsUpDays ?? 1, time));
+      all.push(...importantDateReminders(friend, now, settings.birthdayHeadsUpDays ?? 1, time));
     }
     all.push(...planReminders(friend, settings.planReminderMinutes ?? 60, time));
     const nudge = nudgeReminder(friend, lastBy.get(friend.id)?.date, now, time);

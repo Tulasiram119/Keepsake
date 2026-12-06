@@ -157,3 +157,27 @@ describe('suggestReachOuts', () => {
     expect(suggestReachOuts(entries, now, 2)).toHaveLength(2);
   });
 });
+
+describe('important dates', () => {
+  const withDates = friend('d', {
+    name: 'Priya Sharma',
+    importantDates: [
+      { id: 'a', label: 'Wedding anniversary', date: '2020-10-09', yearly: true },
+      { id: 'b', label: 'Moving day', date: '2026-10-12', yearly: false },
+      { id: 'c', label: 'Graduation', date: '2025-06-01', yearly: false },
+    ],
+  });
+
+  it('puts upcoming dates on the agenda with their year count', () => {
+    const items = upcomingAgenda(buildDashboard([withDates], [], [], now), now, 7);
+    expect(items.map((i) => (i.kind === 'date' ? [i.label, i.daysAway, i.years] : i.kind))).toEqual([
+      ['Wedding anniversary', 2, 6],
+      ['Moving day', 5, undefined],
+    ]);
+  });
+
+  it('suggests reaching out when a date is a few days away', () => {
+    const [s] = suggestReachOuts(buildDashboard([withDates], [], [], now), now);
+    expect(s.reason).toBe('Wedding anniversary in 2 days');
+  });
+});

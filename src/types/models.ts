@@ -9,12 +9,21 @@ export interface PlannedContact {
   notificationId?: string;
 }
 
+/** A date worth remembering about a friend, besides their birthday. */
+export interface ImportantDate {
+  id: ID;
+  label: string; // e.g. "Wedding anniversary"
+  date: string; // "YYYY-MM-DD"
+  yearly: boolean; // true: comes round every year; false: a one-off event
+}
+
 export interface Friend {
   id: ID;
   name: string;
   photoUri?: string;
   phone?: string;
   birthday?: string; // "MM-DD" or "YYYY-MM-DD"
+  importantDates?: ImportantDate[];
   howWeMet?: string;
   notes?: string;
   group?: string;

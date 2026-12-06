@@ -108,3 +108,44 @@ export function daysUntilBirthday(v: string, now: Date): number {
 export function toBirthdayString(date: Date, includeYear: boolean): string {
   return format(date, includeYear ? 'yyyy-MM-dd' : 'MM-dd');
 }
+
+export interface Occurrence {
+  /** The next (or current, if today) occurrence, at midnight. */
+  date: Date;
+  daysAway: number;
+  /** Whole years since the original date, for yearly dates. */
+  years?: number;
+}
+
+/**
+ * The next time an important date comes round: yearly dates repeat (a Feb 29
+ * date falls on Feb 28 in other years); one-off dates have none once passed.
+ */
+export function nextOccurrence(date: string, yearly: boolean, now: Date): Occurrence | undefined {
+  const parsed = matchBirthday(date);
+  if (!parsed) return undefined;
+  const { year, month, day } = parsed;
+  if (!yearly) {
+    if (year === undefined) return undefined;
+    const d = new Date(year, month - 1, day);
+    const daysAway = differenceInCalendarDays(d, now);
+    return daysAway >= 0 ? { date: d, daysAway } : undefined;
+  }
+  let nextYear = now.getFullYear();
+  let d = birthdayInYear(month, day, nextYear);
+  if (differenceInCalendarDays(d, now) < 0) {
+    nextYear += 1;
+    d = birthdayInYear(month, day, nextYear);
+  }
+  return {
+    date: d,
+    daysAway: differenceInCalendarDays(d, now),
+    years: year !== undefined ? nextYear - year : undefined,
+  };
+}
+
+/** "5 years" style label for an anniversary count, or undefined below one year. */
+export function yearsLabel(years: number | undefined): string | undefined {
+  if (years === undefined || years < 1) return undefined;
+  return `${years} ${years === 1 ? 'year' : 'years'}`;
+}

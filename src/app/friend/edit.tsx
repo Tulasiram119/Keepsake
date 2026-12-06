@@ -4,6 +4,7 @@ import { router, useLocalSearchParams } from 'expo-router';
 
 import { Avatar } from '@/components/avatar';
 import { BirthdayField } from '@/components/birthday-field';
+import { ImportantDatesEditor } from '@/components/important-dates-editor';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { IconButton } from '@/components/icon-button';
@@ -16,6 +17,7 @@ import { pickFriendPhotoAsync } from '@/services/photos';
 import { useAppStore } from '@/store';
 import { appActions, useFriend, useFriends } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
+import type { ImportantDate } from '@/types/models';
 import { confirm } from '@/utils/confirm';
 import { isValidBirthday } from '@/utils/dates';
 import { collectGroups } from '@/utils/derived';
@@ -36,6 +38,9 @@ export default function FriendEditScreen() {
   const [group, setGroup] = useState(existing?.group ?? '');
   const [howWeMet, setHowWeMet] = useState(existing?.howWeMet ?? '');
   const [notes, setNotes] = useState(existing?.notes ?? '');
+  const [importantDates, setImportantDates] = useState<ImportantDate[]>(
+    existing?.importantDates ?? [],
+  );
 
   const existingRepeat = existing?.repeatEveryDays;
   const initialChip =
@@ -110,6 +115,7 @@ export default function FriendEditScreen() {
       howWeMet: howWeMet.trim() || undefined,
       notes: notes.trim() || undefined,
       repeatEveryDays: repeatDaysVal,
+      importantDates: importantDates.length > 0 ? importantDates : undefined,
     };
 
     if (isEditing && id) {
@@ -203,6 +209,8 @@ export default function FriendEditScreen() {
       />
 
       <BirthdayField value={birthday} onChange={setBirthday} />
+
+      <ImportantDatesEditor value={importantDates} onChange={setImportantDates} />
 
       {/* Group */}
       <View style={{ marginBottom: spacing.md }}>

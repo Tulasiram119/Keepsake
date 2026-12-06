@@ -231,7 +231,7 @@ export default function SettingsScreen() {
             color="textSecondary"
             style={{ marginBottom: spacing.xs }}
           >
-            When stay-in-touch nudges, birthday reminders and the morning-of plan overview arrive.
+            When stay-in-touch nudges, birthday and date reminders, and the morning-of plan overview arrive.
           </ThemedText>
           <View style={[styles.chipsRow, { gap: spacing.xs }]}>
             {REMINDER_TIME_OPTIONS.map((opt) => (
@@ -258,7 +258,7 @@ export default function SettingsScreen() {
           ]}
         >
           <View style={{ flex: 1, paddingRight: spacing.md }}>
-            <ThemedText variant="bodyStrong">Birthday reminders</ThemedText>
+            <ThemedText variant="bodyStrong">Birthdays & important dates</ThemedText>
             <ThemedText variant="small" color="textSecondary">
               On the day, plus an optional heads-up beforehand.
             </ThemedText>

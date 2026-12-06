@@ -1,7 +1,13 @@
 import { addDays, differenceInCalendarDays, parseISO } from 'date-fns';
 
-import type { Friend, GratitudeEntry, ID, ISODate, Interaction } from '@/types/models';
-import { daysSince, daysUntilBirthday, relativeDays } from '@/utils/dates';
+import type { Friend, GratitudeEntry, ID, ImportantDate, ISODate, Interaction } from '@/types/models';
+import {
+  daysSince,
+  daysUntilBirthday,
+  nextOccurrence,
+  type Occurrence,
+  relativeDays,
+} from '@/utils/dates';
 import { INTERACTION_META } from '@/utils/interaction-meta';
 
 export type ContactStatus = 'none' | 'ok' | 'soon' | 'overdue' | 'snoozed';
@@ -81,6 +87,24 @@ export function generalGratitude(gratitude: GratitudeEntry[]): GratitudeEntry[] 
   return gratitude.filter((g) => g.friendIds.length === 0).sort(byDateDesc);
 }
 
+export interface UpcomingDate {
+  item: ImportantDate;
+  occurrence: Occurrence;
+}
+
+/** A friend's important dates that are still ahead, soonest first. */
+export function upcomingImportantDates(friend: Friend, now: Date): UpcomingDate[] {
+  const out: UpcomingDate[] = [];
+  for (const item of friend.importantDates ?? []) {
+    const occurrence = nextOccurrence(item.date, item.yearly, now);
+    if (occurrence) out.push({ item, occurrence });
+  }
+  return out.sort(
+    (a, b) =>
+      a.occurrence.daysAway - b.occurrence.daysAway || a.item.label.localeCompare(b.item.label),
+  );
+}
+
 export interface DashboardEntry {
   friend: Friend;
   last?: Interaction;
@@ -88,6 +112,8 @@ export interface DashboardEntry {
   daysSinceContact?: number;
   daysUntilDue?: number;
   daysUntilBirthday?: number;
+  /** The soonest upcoming important date, if any. */
+  nextImportantDate?: UpcomingDate;
   latestGratitude?: GratitudeEntry;
 }
 
@@ -139,6 +165,7 @@ export function buildDashboard(
         daysSinceContact: last ? daysSince(last.date, now) : undefined,
         daysUntilDue: due,
         daysUntilBirthday: safeDaysUntilBirthday(friend.birthday, now),
+        nextImportantDate: upcomingImportantDates(friend, now)[0],
         latestGratitude: gratitudeBy.get(friend.id),
       };
     })

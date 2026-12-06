@@ -5,6 +5,7 @@ import { Pressable, ScrollView, StyleSheet, View } from 'react-native';
 import { Avatar } from './avatar';
 import { ThemedText } from './themed-text';
 import { useTheme } from '@/theme/use-theme';
+import { yearsLabel } from '@/utils/dates';
 import { firstName } from '@/utils/derived';
 import type { AgendaItem } from '@/utils/insights';
 import { INTERACTION_META } from '@/utils/interaction-meta';
@@ -20,7 +21,7 @@ function whenLabel(daysAway: number): string {
   return `In ${daysAway} days`;
 }
 
-/** Horizontal "this week" agenda of plans and birthdays. */
+/** Horizontal "this week" agenda of plans, birthdays and important dates. */
 export function AgendaStrip({ items, onPressItem }: AgendaStripProps) {
   const { colors, radius, spacing, shadows, scheme } = useTheme();
 
@@ -32,22 +33,42 @@ export function AgendaStrip({ items, onPressItem }: AgendaStripProps) {
       style={{ marginHorizontal: -spacing.lg, paddingLeft: spacing.lg, flexGrow: 0 }}
     >
       {items.map((item) => {
-        const isBirthday = item.kind === 'birthday';
-        const tone = isBirthday ? colors.accent : colors.primary;
-        const soft = isBirthday ? colors.accentSoft : colors.primarySoft;
-        const title = isBirthday
-          ? `${firstName(item.friend.name)}'s birthday`
-          : `${INTERACTION_META[item.type].plan} with ${firstName(item.friend.name)}`;
-        const detail = isBirthday
-          ? whenLabel(item.daysAway)
-          : `${whenLabel(item.daysAway)} · ${format(parseISO(item.at), 'h:mm a')}`;
+        const name = firstName(item.friend.name);
+        const look =
+          item.kind === 'birthday'
+            ? {
+                tone: colors.accent,
+                soft: colors.accentSoft,
+                icon: 'gift' as const,
+                title: `${name}'s birthday`,
+                detail: whenLabel(item.daysAway),
+              }
+            : item.kind === 'date'
+              ? {
+                  tone: colors.secondary,
+                  soft: colors.secondarySoft,
+                  icon: 'star' as const,
+                  title: item.label,
+                  // The avatar already shows who; keep the line short enough to fit.
+                  detail: [whenLabel(item.daysAway), yearsLabel(item.years)]
+                    .filter(Boolean)
+                    .join(' · '),
+                }
+              : {
+                  tone: colors.primary,
+                  soft: colors.primarySoft,
+                  icon: INTERACTION_META[item.type].icon,
+                  title: `${INTERACTION_META[item.type].plan} with ${name}`,
+                  detail: `${whenLabel(item.daysAway)} · ${format(parseISO(item.at), 'h:mm a')}`,
+                };
+        const { tone, soft, title, detail } = look;
 
         return (
           <Pressable
             key={item.key}
             onPress={() => onPressItem(item)}
             accessibilityRole="button"
-            accessibilityLabel={`${title}, ${detail}`}
+            accessibilityLabel={`${name}: ${title}, ${detail}`}
             style={({ pressed }) => [
               styles.card,
               {
@@ -69,7 +90,7 @@ export function AgendaStrip({ items, onPressItem }: AgendaStripProps) {
                 ]}
               >
                 <Ionicons
-                  name={isBirthday ? 'gift' : INTERACTION_META[item.type].icon}
+                  name={look.icon}
                   size={14}
                   color={tone}
                 />

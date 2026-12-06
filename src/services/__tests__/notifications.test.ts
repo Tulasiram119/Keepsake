@@ -202,3 +202,41 @@ describe('getNextBirthdayDate leap days', () => {
     expect(getNextBirthdayDate('02-31', new Date(2027, 0, 10))).toBeUndefined();
   });
 });
+
+describe('important date reminders', () => {
+  it('reminds on the day and before, like birthdays', () => {
+    const plan = planNotifications(
+      stateWith(
+        [
+          friend({
+            importantDates: [
+              { id: 'a', label: 'Wedding anniversary', date: '2020-10-20', yearly: true },
+              { id: 'b', label: 'Moving day', date: '2026-10-09', yearly: false },
+            ],
+          }),
+        ],
+        { birthdayHeadsUpDays: 1, reminderTime: '10:00' },
+      ),
+      day(10, 5, 12),
+    ).filter((n) => n.date.getFullYear() === 2026);
+
+    expect(plan.map((n) => [n.date, n.title])).toEqual([
+      [day(10, 8, 10), "Tomorrow: Priya's moving day"],
+      [day(10, 9, 10), "⭐ Today: Priya's moving day"],
+      [day(10, 19, 10), "Tomorrow: Priya's wedding anniversary"],
+      [day(10, 20, 10), "⭐ Today: Priya's wedding anniversary"],
+    ]);
+    expect(plan[3].body).toBe('6 years today. A lovely moment to reach out.');
+  });
+
+  it('is turned off with birthday reminders', () => {
+    const plan = planNotifications(
+      stateWith(
+        [friend({ importantDates: [{ id: 'a', label: 'Anniversary', date: '2020-10-20', yearly: true }] })],
+        { birthdayRemindersEnabled: false },
+      ),
+      day(10, 5, 12),
+    );
+    expect(plan).toHaveLength(0);
+  });
+});

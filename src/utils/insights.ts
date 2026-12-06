@@ -2,7 +2,7 @@ import { differenceInCalendarDays, parseISO } from 'date-fns';
 
 import type { Friend, ID, ISODate, Interaction, InteractionType } from '@/types/models';
 import { daysSince } from '@/utils/dates';
-import type { DashboardEntry } from '@/utils/derived';
+import { type DashboardEntry, upcomingImportantDates } from '@/utils/derived';
 
 /**
  * How far through their stay-in-touch rhythm a friend is: 0 right after
@@ -61,7 +61,8 @@ export function friendStats(interactions: Interaction[], now: Date): FriendStats
 
 export type AgendaItem =
   | { kind: 'plan'; key: string; friend: Friend; daysAway: number; at: ISODate; type: InteractionType }
-  | { kind: 'birthday'; key: string; friend: Friend; daysAway: number };
+  | { kind: 'birthday'; key: string; friend: Friend; daysAway: number }
+  | { kind: 'date'; key: string; friend: Friend; daysAway: number; label: string; years?: number };
 
 /** Plans and birthdays in the next `withinDays` days, soonest first. */
 export function upcomingAgenda(
@@ -98,11 +99,23 @@ export function upcomingAgenda(
         daysAway: e.daysUntilBirthday,
       });
     }
+    for (const { item, occurrence } of upcomingImportantDates(e.friend, now)) {
+      if (occurrence.daysAway > withinDays) break;
+      items.push({
+        kind: 'date',
+        key: `date-${e.friend.id}-${item.id}`,
+        friend: e.friend,
+        daysAway: occurrence.daysAway,
+        label: item.label,
+        years: occurrence.years,
+      });
+    }
   }
   return items.sort((a, b) => {
     if (a.daysAway !== b.daysAway) return a.daysAway - b.daysAway;
-    // Same day: birthdays first, then plans by time.
-    if (a.kind !== b.kind) return a.kind === 'birthday' ? -1 : 1;
+    // Same day: birthdays, then other dates, then plans by time.
+    const rank = { birthday: 0, date: 1, plan: 2 } as const;
+    if (a.kind !== b.kind) return rank[a.kind] - rank[b.kind];
     if (a.kind === 'plan' && b.kind === 'plan') return a.at.localeCompare(b.at);
     return a.friend.name.localeCompare(b.friend.name);
   });
@@ -159,7 +172,8 @@ export function suggestReachOuts(
 ): ReachOutSuggestion[] {
   const out: ReachOutSuggestion[] = [];
   for (const entry of entries) {
-    const { friend, status, daysUntilDue, daysSinceContact, daysUntilBirthday } = entry;
+    const { friend, status, daysUntilDue, daysSinceContact, daysUntilBirthday, nextImportantDate } =
+      entry;
     if (status === 'snoozed') continue;
 
     if (friend.nextPlanned?.at) {
@@ -186,6 +200,15 @@ export function suggestReachOuts(
           daysUntilBirthday === 0
             ? "It's their birthday today"
             : `Birthday in ${daysUntilBirthday} ${daysUntilBirthday === 1 ? 'day' : 'days'}`,
+      };
+    } else if (nextImportantDate && nextImportantDate.occurrence.daysAway <= 3) {
+      const away = nextImportantDate.occurrence.daysAway;
+      suggestion = {
+        score: 85 - away,
+        reason:
+          away === 0
+            ? `${nextImportantDate.item.label} is today`
+            : `${nextImportantDate.item.label} in ${away} ${away === 1 ? 'day' : 'days'}`,
       };
     } else if (!friend.repeatEveryDays && daysSinceContact !== undefined && daysSinceContact >= 45) {
       suggestion = {

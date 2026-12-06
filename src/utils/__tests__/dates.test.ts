@@ -8,7 +8,9 @@ import {
   relativeDays,
   setHour,
   shiftDays,
+  nextOccurrence,
   toBirthdayString,
+  yearsLabel,
 } from '@/utils/dates';
 
 const now = new Date(2026, 9, 7, 10, 0, 0); // 7 Oct 2026, 10:00 local
@@ -96,5 +98,32 @@ describe('toBirthdayString', () => {
     expect(toBirthdayString(d, true)).toBe('1994-03-12');
     expect(toBirthdayString(d, false)).toBe('03-12');
     expect(isValidBirthday(toBirthdayString(d, false))).toBe(true);
+  });
+});
+
+describe('nextOccurrence', () => {
+  const now = new Date(2026, 9, 7, 15);
+
+  it('finds the next yearly occurrence and counts the years', () => {
+    expect(nextOccurrence('2016-10-07', true, now)).toEqual({
+      date: new Date(2026, 9, 7),
+      daysAway: 0,
+      years: 10,
+    });
+    const passed = nextOccurrence('2020-03-01', true, now);
+    expect(passed?.date).toEqual(new Date(2027, 2, 1));
+    expect(passed?.years).toBe(7);
+  });
+
+  it('returns one-off dates until they pass', () => {
+    expect(nextOccurrence('2026-10-20', false, now)?.daysAway).toBe(13);
+    expect(nextOccurrence('2026-10-06', false, now)).toBeUndefined();
+  });
+
+  it('labels whole years only', () => {
+    expect(yearsLabel(1)).toBe('1 year');
+    expect(yearsLabel(5)).toBe('5 years');
+    expect(yearsLabel(0)).toBeUndefined();
+    expect(yearsLabel(undefined)).toBeUndefined();
   });
 });
