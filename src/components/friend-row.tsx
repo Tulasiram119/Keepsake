@@ -6,6 +6,7 @@ import { ThemedText } from './themed-text';
 import { STATUS_COLOR, useTheme } from '@/theme/use-theme';
 import type { Friend, Interaction } from '@/types/models';
 import { type ContactStatus, formatLastContact } from '@/utils/derived';
+import { highlightParts, type SearchMatch } from '@/utils/search';
 
 export interface FriendRowProps {
   friend: Friend;
@@ -13,9 +14,37 @@ export interface FriendRowProps {
   status?: ContactStatus;
   now: Date;
   onPress: () => void;
+  /** When searching: where the search matched, shown under the name. */
+  match?: SearchMatch;
+  /** Search words to highlight. */
+  terms?: string[];
 }
 
-export function FriendRow({ friend, last, status = 'none', now, onPress }: FriendRowProps) {
+function Highlighted({ text, terms }: { text: string; terms: string[] }) {
+  return (
+    <>
+      {highlightParts(text, terms).map((part, i) =>
+        part.match ? (
+          <ThemedText key={i} variant="smallStrong" color="primary">
+            {part.text}
+          </ThemedText>
+        ) : (
+          part.text
+        ),
+      )}
+    </>
+  );
+}
+
+export function FriendRow({
+  friend,
+  last,
+  status = 'none',
+  now,
+  onPress,
+  match,
+  terms = [],
+}: FriendRowProps) {
   const { colors, radius, spacing } = useTheme();
   const showDot = status === 'overdue' || status === 'soon';
 
@@ -52,7 +81,7 @@ export function FriendRow({ friend, last, status = 'none', now, onPress }: Frien
       <View style={[styles.info, { marginLeft: spacing.md }]}>
         <View style={styles.nameRow}>
           <ThemedText variant="bodyStrong" numberOfLines={1} style={{ flexShrink: 1 }}>
-            {friend.name}
+            <Highlighted text={friend.name} terms={terms} />
           </ThemedText>
           {friend.archived ? (
             <ThemedText variant="small" color="textSecondary" style={{ marginLeft: spacing.xs }}>
@@ -64,6 +93,14 @@ export function FriendRow({ friend, last, status = 'none', now, onPress }: Frien
           {friend.group ? `${friend.group} · ` : ''}
           {formatLastContact(last, now)}
         </ThemedText>
+        {match?.snippet ? (
+          <ThemedText variant="small" color="textSecondary" numberOfLines={2} style={{ marginTop: 2 }}>
+            <ThemedText variant="smallStrong" color="textSecondary">
+              {match.field}:{' '}
+            </ThemedText>
+            <Highlighted text={match.snippet} terms={terms} />
+          </ThemedText>
+        ) : null}
       </View>
       <Ionicons
         name="chevron-forward"

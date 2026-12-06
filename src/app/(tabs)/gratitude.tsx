@@ -15,6 +15,7 @@ import { useFriends, useGratitude } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
 import type { GratitudeEntry } from '@/types/models';
 import { byDateDesc } from '@/utils/derived';
+import { normalize, searchTerms } from '@/utils/search';
 import { useNow } from '@/utils/use-now';
 
 interface GratitudeSection {
@@ -53,17 +54,19 @@ export default function GratitudeScreen() {
       list = gratitudeList.filter((g) => g.friendIds.includes(selectedFilter));
     }
 
-    const q = search.trim().toLowerCase();
-    if (q) {
-      list = list.filter(
-        (g) =>
-          g.text.toLowerCase().includes(q) ||
-          (g.tag && g.tag.toLowerCase().includes(q)),
-      );
+    const terms = searchTerms(search.replace(/#/g, ' '));
+    if (terms.length > 0) {
+      const names = new Map(friends.map((f) => [f.id, f.name]));
+      list = list.filter((g) => {
+        const haystack = normalize(
+          [g.text, g.tag ?? '', ...g.friendIds.map((id) => names.get(id) ?? '')].join(' '),
+        );
+        return terms.every((t) => haystack.includes(t));
+      });
     }
 
     return [...list].sort(byDateDesc);
-  }, [gratitudeList, selectedFilter, search]);
+  }, [gratitudeList, selectedFilter, search, friends]);
 
   // Group by month
   const sections: GratitudeSection[] = useMemo(() => {
@@ -108,7 +111,7 @@ export default function GratitudeScreen() {
               label=""
               value={search}
               onChangeText={setSearch}
-              placeholder="Search gratitude or #tags"
+              placeholder="Search notes, #tags or friends"
               clearButtonMode="while-editing"
             />
             <ScrollView

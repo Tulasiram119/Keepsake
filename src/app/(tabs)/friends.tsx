@@ -11,7 +11,7 @@ import { Screen } from '@/components/screen';
 import { ScreenHeader } from '@/components/screen-header';
 import { SearchField } from '@/components/search-field';
 import { ThemedText } from '@/components/themed-text';
-import { useFriends, useInteractions } from '@/store/hooks';
+import { useFriends, useGratitude, useInteractions } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
 import type { Friend } from '@/types/models';
 import { collectGroups, contactStatus, indexLastInteractions } from '@/utils/derived';
@@ -21,11 +21,13 @@ import {
   NEXT_FRIEND_SORT,
   sortFriends,
 } from '@/utils/insights';
+import { buildFriendSearchIndex, matchFriend, type SearchMatch, searchTerms } from '@/utils/search';
 import { useNow } from '@/utils/use-now';
 
 export default function FriendsScreen() {
   const friends = useFriends();
   const interactions = useInteractions();
+  const gratitude = useGratitude();
   const { colors, radius, spacing } = useTheme();
 
   const [search, setSearch] = useState('');
@@ -39,7 +41,13 @@ export default function FriendsScreen() {
   const activeFriends = useMemo(() => friends.filter((f) => !f.archived), [friends]);
   const archivedFriends = useMemo(() => friends.filter((f) => f.archived), [friends]);
 
-  const filteredFriends = useMemo(() => {
+  const searchIndex = useMemo(
+    () => buildFriendSearchIndex(friends, interactions, gratitude),
+    [friends, interactions, gratitude],
+  );
+  const terms = useMemo(() => searchTerms(search), [search]);
+
+  const { filteredFriends, matches } = useMemo(() => {
     let list: Friend[];
     if (selectedGroup === 'archived') {
       list = archivedFriends;
@@ -51,13 +59,17 @@ export default function FriendsScreen() {
       );
     }
 
-    const q = search.trim().toLowerCase();
-    if (q) {
-      list = list.filter((f) => f.name.toLowerCase().includes(q));
+    const found = new Map<string, SearchMatch>();
+    if (terms.length > 0) {
+      list = list.filter((f) => {
+        const m = matchFriend(searchIndex.get(f.id), terms);
+        if (m) found.set(f.id, m);
+        return Boolean(m);
+      });
     }
 
-    return sortFriends(list, lastMap, sort);
-  }, [activeFriends, archivedFriends, selectedGroup, search, lastMap, sort]);
+    return { filteredFriends: sortFriends(list, lastMap, sort), matches: found };
+  }, [activeFriends, archivedFriends, selectedGroup, terms, searchIndex, lastMap, sort]);
 
   const subtitle = `${activeFriends.length} ${
     activeFriends.length === 1 ? 'person' : 'people'
@@ -90,7 +102,11 @@ export default function FriendsScreen() {
           }
         />
 
-        <SearchField value={search} onChangeText={setSearch} placeholder="Search friends" />
+        <SearchField
+          value={search}
+          onChangeText={setSearch}
+          placeholder="Search names, notes, moments…"
+        />
 
         {/* Group chips */}
         <ScrollView
@@ -159,6 +175,8 @@ export default function FriendsScreen() {
             status={item.archived ? 'none' : contactStatus(item, lastMap.get(item.id), now)}
             now={now}
             onPress={() => router.push(`/friend/${item.id}`)}
+            match={matches.get(item.id)}
+            terms={terms}
           />
         )}
         ListEmptyComponent={
