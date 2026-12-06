@@ -1,3 +1,5 @@
+import { sanitizeBackupSettings } from '@/services/backup-schema';
+
 import type { BackupSlice, SliceCreator } from './types';
 
 export const createBackupSlice: SliceCreator<BackupSlice> = (set) => ({
@@ -12,7 +14,7 @@ export const createBackupSlice: SliceCreator<BackupSlice> = (set) => ({
     };
 
     set((state) => {
-      const backupSettings = backup.data.settings ?? {};
+      const backupSettings = sanitizeBackupSettings(backup.data.settings);
       const updatedSettings = {
         ...state.settings,
         ...backupSettings,

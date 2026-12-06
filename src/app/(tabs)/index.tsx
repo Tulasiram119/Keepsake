@@ -61,6 +61,10 @@ const EMPTY_FILTER: Record<
   },
 };
 
+let toastSeq = 0;
+/** Unique key per toast so a repeat message still re-animates. */
+const nextToastId = () => ++toastSeq;
+
 export default function TodayScreen() {
   const friends = useFriends();
   const interactions = useInteractions();
@@ -108,7 +112,7 @@ export default function TodayScreen() {
     appActions().snoozeFriend(friend.id, 3);
     resync();
     setToast({
-      id: Date.now(),
+      id: nextToastId(),
       icon: 'moon',
       text: `Snoozed ${firstName(friend.name)} for 3 days`,
       actionLabel: 'Undo',
@@ -132,7 +136,7 @@ export default function TodayScreen() {
     resync();
     haptics.success();
     setToast({
-      id: Date.now(),
+      id: nextToastId(),
       icon: 'checkmark-circle',
       text: `${INTERACTION_META[type].past} ${firstName(friend.name)} today`,
       actionLabel: 'Undo',

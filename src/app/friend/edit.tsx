@@ -3,6 +3,7 @@ import { Alert, Platform, StyleSheet, View } from 'react-native';
 import { router, useLocalSearchParams } from 'expo-router';
 
 import { Avatar } from '@/components/avatar';
+import { BirthdayField } from '@/components/birthday-field';
 import { Button } from '@/components/button';
 import { Chip } from '@/components/chip';
 import { IconButton } from '@/components/icon-button';
@@ -54,10 +55,13 @@ export default function FriendEditScreen() {
   // Validation
   const trimmedName = name.trim();
   const birthdayTrimmed = birthday.trim();
-  const birthdayError =
-    birthdayTrimmed.length > 0 && !isValidBirthday(birthdayTrimmed)
-      ? 'Use MM-DD or YYYY-MM-DD'
-      : undefined;
+  // The picker only produces valid values; an unreadable legacy value is kept as-is unless cleared.
+  const birthdayToSave =
+    birthdayTrimmed === ''
+      ? undefined
+      : isValidBirthday(birthdayTrimmed)
+        ? birthdayTrimmed
+        : existing?.birthday;
 
   let repeatDaysVal: number | undefined;
   let customDaysError: string | undefined;
@@ -75,7 +79,7 @@ export default function FriendEditScreen() {
     }
   }
 
-  const canSave = trimmedName.length > 0 && !birthdayError && !customDaysError;
+  const canSave = trimmedName.length > 0 && !customDaysError;
 
   const handlePickPhoto = async (source: 'library' | 'camera') => {
     const res = await pickFriendPhotoAsync(source);
@@ -101,7 +105,7 @@ export default function FriendEditScreen() {
       name: trimmedName,
       photoUri,
       phone: phone.trim() || undefined,
-      birthday: birthdayTrimmed || undefined,
+      birthday: birthdayToSave,
       group: group.trim() || undefined,
       howWeMet: howWeMet.trim() || undefined,
       notes: notes.trim() || undefined,
@@ -122,6 +126,7 @@ export default function FriendEditScreen() {
   const handleArchiveToggle = () => {
     if (!id || !existing) return;
     appActions().setArchived(id, !existing.archived);
+    void syncAllNotifications(useAppStore.getState());
     router.back();
   };
 
@@ -137,6 +142,7 @@ export default function FriendEditScreen() {
     if (ok) {
       haptics.warning();
       appActions().deleteFriend(id);
+      void syncAllNotifications(useAppStore.getState());
       router.dismissTo('/(tabs)/friends');
     }
   };
@@ -196,14 +202,7 @@ export default function FriendEditScreen() {
         keyboardType="phone-pad"
       />
 
-      <TextField
-        label="Birthday"
-        value={birthday}
-        onChangeText={setBirthday}
-        placeholder="MM-DD or YYYY-MM-DD"
-        error={birthdayError}
-        hint="Optional. Used for reminder countdowns."
-      />
+      <BirthdayField value={birthday} onChange={setBirthday} />
 
       {/* Group */}
       <View style={{ marginBottom: spacing.md }}>

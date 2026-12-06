@@ -247,7 +247,7 @@ export default function SettingsScreen() {
           <View style={{ flex: 1, paddingRight: spacing.md }}>
             <ThemedText variant="bodyStrong">Birthday reminders</ThemedText>
             <ThemedText variant="small" color="textSecondary">
-              Notify at 9:00 AM on your friends' birthdays.
+              Notify at 9:00 AM on your friends&apos; birthdays.
             </ThemedText>
           </View>
           <Switch

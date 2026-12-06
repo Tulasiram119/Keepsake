@@ -105,3 +105,15 @@ describe('syncAllNotifications', () => {
     );
   });
 });
+
+describe('getNextBirthdayDate leap days', () => {
+  it('schedules a Feb 29 birthday on Feb 28 in non-leap years', () => {
+    const next = getNextBirthdayDate('02-29', new Date(2027, 0, 10), 9, 0);
+    expect(next?.getMonth()).toBe(1);
+    expect(next?.getDate()).toBe(28);
+  });
+
+  it('rejects impossible dates', () => {
+    expect(getNextBirthdayDate('02-31', new Date(2027, 0, 10))).toBeUndefined();
+  });
+});

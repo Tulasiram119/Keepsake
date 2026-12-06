@@ -103,3 +103,31 @@ export function validateAndMigrateBackup(raw: unknown): ValidateBackupResult {
     data: parsed.data as unknown as BackupFile,
   };
 }
+
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d$/;
+const THEMES: readonly Settings['theme'][] = ['warm-light', 'warm-dark', 'system'];
+
+/**
+ * Keeps only the known settings keys whose values have the right shape.
+ * Backup settings are free-form JSON, so anything else is dropped rather
+ * than written into the app's state.
+ */
+export function sanitizeBackupSettings(raw: unknown): Partial<Settings> {
+  if (typeof raw !== 'object' || raw === null) return {};
+  const r = raw as Record<string, unknown>;
+  const out: Partial<Settings> = {};
+  if (typeof r.dailyPromptEnabled === 'boolean') out.dailyPromptEnabled = r.dailyPromptEnabled;
+  if (typeof r.birthdayRemindersEnabled === 'boolean') {
+    out.birthdayRemindersEnabled = r.birthdayRemindersEnabled;
+  }
+  if (typeof r.dailyPromptTime === 'string' && TIME_RE.test(r.dailyPromptTime)) {
+    out.dailyPromptTime = r.dailyPromptTime;
+  }
+  if (typeof r.reminderTime === 'string' && TIME_RE.test(r.reminderTime)) {
+    out.reminderTime = r.reminderTime;
+  }
+  if (typeof r.theme === 'string' && (THEMES as string[]).includes(r.theme)) {
+    out.theme = r.theme as Settings['theme'];
+  }
+  return out;
+}

@@ -58,7 +58,8 @@ export async function exportBackupAsync(now: Date = new Date()): Promise<ExportR
       a.href = url;
       a.download = fileName;
       a.click();
-      URL.revokeObjectURL(url);
+      // Revoking synchronously can cancel the download before the browser starts it.
+      setTimeout(() => URL.revokeObjectURL(url), 0);
       appActions().updateSettings({ lastBackupAt: now.toISOString() });
       return { success: true };
     }

@@ -12,6 +12,8 @@ import { Screen } from '@/components/screen';
 import { ScreenHeader } from '@/components/screen-header';
 import { TextField } from '@/components/text-field';
 import { ThemedText } from '@/components/themed-text';
+import { syncAllNotifications } from '@/services/notifications';
+import { useAppStore } from '@/store';
 import {
   appActions,
   useFriend,
@@ -73,8 +75,8 @@ export default function LogInteractionModal() {
   const canSave = Boolean(effectiveFriendId);
 
   const handleSave = () => {
-    haptics.success();
     if (!effectiveFriendId) return;
+    haptics.success();
 
     if (isEditing && interactionId) {
       appActions().updateInteraction(interactionId, {
@@ -90,6 +92,8 @@ export default function LogInteractionModal() {
         note: note.trim() || undefined,
       });
     }
+    // Cadence reminders key off the latest moment, and logging can clear a plan or snooze.
+    void syncAllNotifications(useAppStore.getState());
     router.back();
   };
 
@@ -103,6 +107,7 @@ export default function LogInteractionModal() {
     });
     if (ok) {
       appActions().deleteInteraction(interactionId);
+      void syncAllNotifications(useAppStore.getState());
       router.back();
     }
   };

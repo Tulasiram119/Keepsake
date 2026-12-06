@@ -51,9 +51,8 @@ export default function AddGratitudeModal() {
     return [];
   }, [existingEntry, friendId]);
 
-  const placeholder = useMemo(
+  const [placeholder] = useState(
     () => PLACEHOLDERS[Math.floor(Math.random() * PLACEHOLDERS.length)],
-    [],
   );
 
   const [text, setText] = useState<string>(existingEntry?.text ?? "");
@@ -67,8 +66,8 @@ export default function AddGratitudeModal() {
   const canSave = text.trim().length > 0;
 
   const handleSave = () => {
-    haptics.success();
     if (!canSave) return;
+    haptics.success();
 
     const data = {
       text: text.trim(),

@@ -56,7 +56,7 @@ export function GratitudeCard({
           },
         ]}
       >
-        "{entry.text}"
+        {`"${entry.text}"`}
       </ThemedText>
 
       <View style={styles.footerRow}>

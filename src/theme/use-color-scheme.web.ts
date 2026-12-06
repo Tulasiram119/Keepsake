@@ -1,16 +1,19 @@
-import { useEffect, useState } from 'react';
+import { useSyncExternalStore } from 'react';
 import { useColorScheme as useRNColorScheme } from 'react-native';
 
-/** Returns 'light' until mounted to avoid SSR / initial hydration mismatch */
+const subscribe = () => () => {};
+
+/** Returns 'light' until hydrated to avoid SSR / initial hydration mismatch */
 export function useColorScheme(): 'light' | 'dark' {
-  const [hasMounted, setHasMounted] = useState(false);
+  // false while server-rendering and hydrating, true once running on the client
+  const hydrated = useSyncExternalStore(
+    subscribe,
+    () => true,
+    () => false,
+  );
   const colorScheme = useRNColorScheme();
 
-  useEffect(() => {
-    setHasMounted(true);
-  }, []);
-
-  if (!hasMounted) {
+  if (!hydrated) {
     return 'light';
   }
 

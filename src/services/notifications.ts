@@ -3,6 +3,7 @@ import * as Notifications from 'expo-notifications';
 import { addDays, parseISO, setHours, setMinutes, setSeconds } from 'date-fns';
 
 import type { AppState } from '@/store/types';
+import { birthdayInYear, birthdayMonthDay } from '@/utils/dates';
 import { firstName, indexLastInteractions, isSnoozed } from '@/utils/derived';
 import { INTERACTION_META } from '@/utils/interaction-meta';
 
@@ -70,35 +71,37 @@ export function getNextBirthdayDate(
   minute = 0,
 ): Date | undefined {
   if (!birthday) return undefined;
-  const parts = birthday.trim().split('-');
-  let month: number;
-  let day: number;
+  const md = birthdayMonthDay(birthday);
+  if (!md) return undefined;
 
-  if (parts.length === 3) {
-    month = parseInt(parts[1], 10);
-    day = parseInt(parts[2], 10);
-  } else if (parts.length === 2) {
-    month = parseInt(parts[0], 10);
-    day = parseInt(parts[1], 10);
-  } else {
-    return undefined;
-  }
+  const at = (year: number) => {
+    const d = birthdayInYear(md.month, md.day, year);
+    d.setHours(hour, minute, 0, 0);
+    return d;
+  };
 
-  if (isNaN(month) || isNaN(day) || month < 1 || month > 12 || day < 1 || day > 31) {
-    return undefined;
-  }
-
-  const currentYear = now.getFullYear();
-  let candidate = new Date(currentYear, month - 1, day, hour, minute, 0, 0);
-
+  let candidate = at(now.getFullYear());
   if (candidate <= now) {
-    candidate = new Date(currentYear + 1, month - 1, day, hour, minute, 0, 0);
+    candidate = at(now.getFullYear() + 1);
   }
 
   return candidate;
 }
 
-export async function syncAllNotifications(state: AppState, now: Date = new Date()): Promise<void> {
+let syncQueue: Promise<void> = Promise.resolve();
+
+/**
+ * Cancels and reschedules every reminder from `state`. Calls run one at a
+ * time in call order: overlapping runs would interleave cancel-all with
+ * scheduling and leave duplicate or stale reminders behind.
+ */
+export function syncAllNotifications(state: AppState, now: Date = new Date()): Promise<void> {
+  const run = syncQueue.then(() => syncAllNotificationsNow(state, now));
+  syncQueue = run.catch(() => {});
+  return run;
+}
+
+async function syncAllNotificationsNow(state: AppState, now: Date): Promise<void> {
   if (Platform.OS === 'web') return;
 
   const hasPermission = await getNotificationPermissionStatusAsync();

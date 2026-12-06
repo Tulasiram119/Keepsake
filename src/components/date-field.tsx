@@ -1,7 +1,9 @@
+import Ionicons from '@expo/vector-icons/Ionicons';
 import { StyleSheet, View } from 'react-native';
-import { parseISO } from 'date-fns';
+import { format, parseISO, startOfDay } from 'date-fns';
 
 import { Chip } from './chip';
+import { DatePickerButton } from './date-picker-button';
 import { IconButton } from './icon-button';
 import { ThemedText } from './themed-text';
 import { useTheme } from '@/theme/use-theme';
@@ -10,7 +12,6 @@ import {
   atDayOffset,
   daysSince,
   formatDay,
-  formatDayTime,
   setHour,
   shiftDays,
 } from '@/utils/dates';
@@ -33,7 +34,10 @@ export function DateField({
   const { colors, radius, spacing } = useTheme();
   const now = new Date();
 
+  const isPrevDisabled = mode === 'future' && daysSince(shiftDays(value, -1), now) > 0;
+
   const handlePrevDay = () => {
+    if (isPrevDisabled) return; // Can't plan for a day that has passed
     onChange(shiftDays(value, -1));
   };
 
@@ -47,7 +51,22 @@ export function DateField({
 
   const isNextDisabled = mode === 'past' && daysSince(shiftDays(value, 1), now) < 0;
 
-  const currentHour = parseISO(value).getHours();
+  const valueDate = parseISO(value);
+  const currentHour = valueDate.getHours();
+
+  /** Picked a calendar day: keep the current time of day, never later than now in past mode. */
+  const handlePickDate = (picked: Date) => {
+    const next = new Date(valueDate);
+    next.setFullYear(picked.getFullYear(), picked.getMonth(), picked.getDate());
+    onChange((mode === 'past' && next > now ? now : next).toISOString());
+  };
+
+  /** Picked a time: keep the current day. */
+  const handlePickTime = (picked: Date) => {
+    const next = new Date(valueDate);
+    next.setHours(picked.getHours(), picked.getMinutes(), 0, 0);
+    onChange((mode === 'past' && next > now ? now : next).toISOString());
+  };
 
   return (
     <View style={[styles.container, { marginBottom: spacing.md }]}>
@@ -75,12 +94,40 @@ export function DateField({
           icon="chevron-back"
           accessibilityLabel="Previous day"
           onPress={handlePrevDay}
+          disabled={isPrevDisabled}
           size={18}
           tone="neutral"
         />
-        <ThemedText variant="bodyStrong" style={styles.dateText}>
-          {withTime ? formatDayTime(value, now) : formatDay(value, now)}
-        </ThemedText>
+        <View style={styles.pickers}>
+          <DatePickerButton
+            value={valueDate}
+            mode="date"
+            onChange={handlePickDate}
+            minimumDate={mode === 'future' ? startOfDay(now) : undefined}
+            maximumDate={mode === 'past' ? now : undefined}
+            accessibilityLabel={`${label}: ${formatDay(value, now)}. Choose a date`}
+            style={[styles.pickerPill, { borderRadius: radius.pill, paddingHorizontal: spacing.sm }]}
+          >
+            <Ionicons name="calendar-outline" size={16} color={colors.primary} />
+            <ThemedText variant="bodyStrong" style={{ marginLeft: spacing.xs }}>
+              {formatDay(value, now)}
+            </ThemedText>
+          </DatePickerButton>
+          {withTime ? (
+            <DatePickerButton
+              value={valueDate}
+              mode="time"
+              onChange={handlePickTime}
+              accessibilityLabel={`Time: ${format(valueDate, 'h:mm a')}. Choose a time`}
+              style={[styles.pickerPill, { borderRadius: radius.pill, paddingHorizontal: spacing.sm }]}
+            >
+              <Ionicons name="time-outline" size={16} color={colors.primary} />
+              <ThemedText variant="bodyStrong" style={{ marginLeft: spacing.xs }}>
+                {format(valueDate, 'h:mm a')}
+              </ThemedText>
+            </DatePickerButton>
+          ) : null}
+        </View>
         <IconButton
           icon="chevron-forward"
           accessibilityLabel="Next day"
@@ -171,9 +218,18 @@ const styles = StyleSheet.create({
     justifyContent: 'space-between',
     borderWidth: 1,
   },
-  dateText: {
+  pickers: {
     flex: 1,
-    textAlign: 'center',
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    justifyContent: 'center',
+    alignItems: 'center',
+    gap: 4,
+  },
+  pickerPill: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    paddingVertical: 6,
   },
   chipsRow: {
     flexDirection: 'row',

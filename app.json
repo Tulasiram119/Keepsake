@@ -47,7 +47,8 @@
         {
           "contactsPermission": "Allow $(PRODUCT_NAME) to access your contacts so you can import friends easily."
         }
-      ]
+      ],
+      "@react-native-community/datetimepicker"
     ],
     "experiments": {
       "typedRoutes": true,

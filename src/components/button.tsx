@@ -3,7 +3,6 @@ import {
   Pressable,
   StyleSheet,
   type StyleProp,
-  type TextStyle,
   type ViewStyle,
 } from 'react-native';
 
