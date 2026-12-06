@@ -22,9 +22,9 @@ import {
 } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
 import type { ID, InteractionType } from '@/types/models';
-import { confirm } from '@/utils/confirm';
 import { INTERACTION_META, INTERACTION_TYPES } from '@/utils/interaction-meta';
 import { haptics } from '@/utils/haptics';
+import { showToast } from '@/utils/toast';
 
 export default function LogInteractionModal() {
   const { friendId, interactionId } = useLocalSearchParams<{
@@ -97,18 +97,24 @@ export default function LogInteractionModal() {
     router.back();
   };
 
-  const handleDelete = async () => {
+  // No confirmation step: the toast's Undo is the safety net.
+  const handleDelete = () => {
     if (!interactionId) return;
-    const ok = await confirm({
-      title: 'Delete this moment?',
-      message: 'This log entry will be permanently removed.',
-      confirmLabel: 'Delete',
-      destructive: true,
-    });
-    if (ok) {
-      appActions().deleteInteraction(interactionId);
-      void syncAllNotifications(useAppStore.getState());
-      router.back();
+    haptics.warning();
+    const removed = appActions().deleteInteraction(interactionId);
+    void syncAllNotifications(useAppStore.getState());
+    router.back();
+    if (removed) {
+      showToast({
+        icon: 'trash-outline',
+        text: 'Moment deleted',
+        actionLabel: 'Undo',
+        onAction: () => {
+          appActions().restoreInteraction(removed);
+          void syncAllNotifications(useAppStore.getState());
+          haptics.success();
+        },
+      });
     }
   };
 

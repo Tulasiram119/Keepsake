@@ -143,3 +143,52 @@ describe('recurring plans', () => {
     expect(actions().rollRecurringPlans(new Date('2026-10-07T10:00:00.000Z'))).toBe(false);
   });
 });
+
+describe('undo delete', () => {
+  it('restores a deleted friend in place with their moments and gratitude links', () => {
+    const a = actions().addFriend({ name: 'A' });
+    const b = actions().addFriend({ name: 'B' });
+    actions().addFriend({ name: 'C' });
+    actions().logInteraction({ friendId: b.id, type: 'met', date: '2026-10-06T10:00:00.000Z' });
+    const g = actions().addGratitude({ text: 'Thanks', date: '2026-10-06T10:00:00.000Z', friendIds: [a.id, b.id] });
+
+    const deleted = actions().deleteFriend(b.id)!;
+    expect(actions().friends.map((f) => f.name)).toEqual(['A', 'C']);
+    expect(actions().interactions).toHaveLength(0);
+    expect(actions().gratitude[0].friendIds).toEqual([a.id]);
+
+    actions().restoreFriend(deleted);
+    expect(actions().friends.map((f) => f.name)).toEqual(['A', 'B', 'C']);
+    expect(actions().interactions).toHaveLength(1);
+    expect(actions().gratitude.find((x) => x.id === g.id)?.friendIds).toEqual([a.id, b.id]);
+
+    // Restoring twice changes nothing.
+    actions().restoreFriend(deleted);
+    expect(actions().friends).toHaveLength(3);
+  });
+
+  it('restores a deleted moment and gratitude note', () => {
+    const f = actions().addFriend({ name: 'A' });
+    const i = actions().logInteraction({ friendId: f.id, type: 'called', date: '2026-10-06T10:00:00.000Z' });
+    const g = actions().addGratitude({ text: 'Thanks', date: '2026-10-06T10:00:00.000Z', friendIds: [f.id] });
+
+    const removedMoment = actions().deleteInteraction(i.id)!;
+    const removedNote = actions().deleteGratitude(g.id)!;
+    expect(actions().interactions).toHaveLength(0);
+    expect(actions().gratitude).toHaveLength(0);
+
+    actions().restoreInteraction(removedMoment);
+    actions().restoreGratitude(removedNote);
+    expect(actions().interactions).toEqual([i]);
+    expect(actions().gratitude).toEqual([g]);
+  });
+
+  it('does not restore a moment whose friend has since been deleted', () => {
+    const f = actions().addFriend({ name: 'A' });
+    const i = actions().logInteraction({ friendId: f.id, type: 'called', date: '2026-10-06T10:00:00.000Z' });
+    const removed = actions().deleteInteraction(i.id)!;
+    actions().deleteFriend(f.id);
+    actions().restoreInteraction(removed);
+    expect(actions().interactions).toHaveLength(0);
+  });
+});

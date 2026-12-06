@@ -17,6 +17,7 @@ import { StatusBar } from 'expo-status-bar';
 import { AppState, Platform, StyleSheet } from 'react-native';
 import { GestureHandlerRootView } from 'react-native-gesture-handler';
 
+import { ToastHost } from '@/components/toast';
 import { syncAllNotifications } from '@/services/notifications';
 import { useAppStore } from '@/store';
 import { useHasHydrated } from '@/store/hooks';
@@ -116,6 +117,7 @@ export default function RootLayout() {
           options={{ presentation: 'modal' }}
         />
       </Stack>
+      <ToastHost />
     </ThemeProvider>
     </GestureHandlerRootView>
   );

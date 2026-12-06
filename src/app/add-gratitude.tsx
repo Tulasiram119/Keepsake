@@ -14,8 +14,8 @@ import { ThemedText } from "@/components/themed-text";
 import { appActions, useFriends, useGratitude } from "@/store/hooks";
 import { useTheme } from "@/theme/use-theme";
 import type { ID } from "@/types/models";
-import { confirm } from "@/utils/confirm";
 import { haptics } from '@/utils/haptics';
+import { showToast } from '@/utils/toast';
 
 const GRATITUDE_TAGS = [
   "health",
@@ -84,17 +84,22 @@ export default function AddGratitudeModal() {
     router.back();
   };
 
-  const handleDelete = async () => {
+  // No confirmation step: the toast's Undo is the safety net.
+  const handleDelete = () => {
     if (!entryId) return;
-    const ok = await confirm({
-      title: "Delete gratitude note?",
-      message: "This gratitude note will be removed from your journal.",
-      confirmLabel: "Delete",
-      destructive: true,
-    });
-    if (ok) {
-      appActions().deleteGratitude(entryId);
-      router.back();
+    haptics.warning();
+    const removed = appActions().deleteGratitude(entryId);
+    router.back();
+    if (removed) {
+      showToast({
+        icon: "trash-outline",
+        text: "Gratitude note deleted",
+        actionLabel: "Undo",
+        onAction: () => {
+          appActions().restoreGratitude(removed);
+          haptics.success();
+        },
+      });
     }
   };
 

@@ -7,7 +7,9 @@ export interface GratitudeSlice {
   gratitude: GratitudeEntry[];
   addGratitude: (input: GratitudeInput) => GratitudeEntry;
   updateGratitude: (id: ID, patch: Partial<GratitudeInput>) => void;
-  deleteGratitude: (id: ID) => void;
+  /** Removes a gratitude note and returns it, so it can be restored. */
+  deleteGratitude: (id: ID) => GratitudeEntry | undefined;
+  restoreGratitude: (entry: GratitudeEntry) => void;
 }
 
 function tidy(patch: Partial<GratitudeInput>): Partial<GratitudeInput> {
@@ -18,7 +20,7 @@ function tidy(patch: Partial<GratitudeInput>): Partial<GratitudeInput> {
   return out;
 }
 
-export const createGratitudeSlice: SliceCreator<GratitudeSlice> = (set) => ({
+export const createGratitudeSlice: SliceCreator<GratitudeSlice> = (set, get) => ({
   gratitude: [],
 
   addGratitude: (input) => {
@@ -42,5 +44,17 @@ export const createGratitudeSlice: SliceCreator<GratitudeSlice> = (set) => ({
     }));
   },
 
-  deleteGratitude: (id) => set((s) => ({ gratitude: s.gratitude.filter((g) => g.id !== id) })),
+  deleteGratitude: (id) => {
+    const removed = get().gratitude.find((g) => g.id === id);
+    if (removed) set((s) => ({ gratitude: s.gratitude.filter((g) => g.id !== id) }));
+    return removed;
+  },
+
+  restoreGratitude: (entry) =>
+    set((s) => {
+      if (s.gratitude.some((g) => g.id === entry.id)) return {};
+      // Drop links to friends deleted in the meantime.
+      const ids = new Set(s.friends.map((f) => f.id));
+      return { gratitude: [...s.gratitude, { ...entry, friendIds: entry.friendIds.filter((x) => ids.has(x)) }] };
+    }),
 });

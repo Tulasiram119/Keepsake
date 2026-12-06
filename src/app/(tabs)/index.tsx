@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import Ionicons from '@expo/vector-icons/Ionicons';
 import { FlatList, Linking, Pressable, StyleSheet, View } from 'react-native';
 import { router } from 'expo-router';
@@ -15,7 +15,6 @@ import { MemoriesCard } from '@/components/memories-card';
 import { ReachOutCard } from '@/components/reach-out-card';
 import { StatTile } from '@/components/stat-tile';
 import { SwipeActions } from '@/components/swipe-actions';
-import { Toast, type ToastMessage } from '@/components/toast';
 import { ThemedText } from '@/components/themed-text';
 import { syncAllNotifications } from '@/services/notifications';
 import { useAppStore } from '@/store';
@@ -32,6 +31,7 @@ import {
 import { haptics } from '@/utils/haptics';
 import { friendStats, type Memory, onThisDay, suggestReachOuts, upcomingAgenda } from '@/utils/insights';
 import { INTERACTION_META } from '@/utils/interaction-meta';
+import { showToast } from '@/utils/toast';
 import { useNow } from '@/utils/use-now';
 
 const SECTION_TITLE: Record<DashboardFilter, string> = {
@@ -62,10 +62,6 @@ const EMPTY_FILTER: Record<
   },
 };
 
-let toastSeq = 0;
-/** Unique key per toast so a repeat message still re-animates. */
-const nextToastId = () => ++toastSeq;
-
 export default function TodayScreen() {
   const friends = useFriends();
   const interactions = useInteractions();
@@ -93,8 +89,6 @@ export default function TodayScreen() {
         ? `/log-interaction?interactionId=${memory.interaction.id}`
         : `/add-gratitude?entryId=${memory.entry.id}`) as any,
     );
-  const [toast, setToast] = useState<ToastMessage | null>(null);
-  const dismissToast = useCallback(() => setToast(null), []);
 
   const counts = useMemo(
     () => ({
@@ -123,8 +117,7 @@ export default function TodayScreen() {
     const previous = friend.snoozedUntil;
     appActions().snoozeFriend(friend.id, 3);
     resync();
-    setToast({
-      id: nextToastId(),
+    showToast({
       icon: 'moon',
       text: `Snoozed ${firstName(friend.name)} for 3 days`,
       actionLabel: 'Undo',
@@ -147,8 +140,7 @@ export default function TodayScreen() {
     });
     resync();
     haptics.success();
-    setToast({
-      id: nextToastId(),
+    showToast({
       icon: 'checkmark-circle',
       text: `${INTERACTION_META[type].past} ${firstName(friend.name)} today`,
       actionLabel: 'Undo',
@@ -370,7 +362,6 @@ export default function TodayScreen() {
         <Fab label="Log a moment" icon="add" onPress={() => router.push('/log-interaction')} />
       ) : null}
 
-      <Toast toast={toast} onDismiss={dismissToast} bottom={spacing.xl + 64} />
     </Screen>
   );
 }

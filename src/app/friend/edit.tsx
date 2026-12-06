@@ -22,6 +22,7 @@ import { confirm } from '@/utils/confirm';
 import { isValidBirthday } from '@/utils/dates';
 import { collectGroups } from '@/utils/derived';
 import { haptics } from '@/utils/haptics';
+import { showToast } from '@/utils/toast';
 
 export default function FriendEditScreen() {
   const { id } = useLocalSearchParams<{ id?: string }>();
@@ -141,15 +142,27 @@ export default function FriendEditScreen() {
     const ok = await confirm({
       title: `Delete ${existing.name}?`,
       message:
-        'Their logged moments will be removed. Gratitude notes stay in your journal as general gratitude.',
+        'Their logged moments will be removed. Gratitude notes stay in your journal. You can undo this for a few seconds.',
       confirmLabel: 'Delete',
       destructive: true,
     });
     if (ok) {
       haptics.warning();
-      appActions().deleteFriend(id);
+      const deleted = appActions().deleteFriend(id);
       void syncAllNotifications(useAppStore.getState());
       router.dismissTo('/(tabs)/friends');
+      if (deleted) {
+        showToast({
+          icon: 'trash-outline',
+          text: `Deleted ${existing.name}`,
+          actionLabel: 'Undo',
+          onAction: () => {
+            appActions().restoreFriend(deleted);
+            void syncAllNotifications(useAppStore.getState());
+            haptics.success();
+          },
+        });
+      }
     }
   };
 
