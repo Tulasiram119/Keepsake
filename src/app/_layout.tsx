@@ -40,11 +40,13 @@ export default function RootLayout() {
 
   useNotificationNavigation(ready);
 
-  // Re-plan reminders whenever the app returns, so upcoming ones roll forward.
+  // When the app returns: move passed recurring plans on and re-plan reminders.
   useEffect(() => {
-    if (!ready || Platform.OS === 'web') return;
+    if (!ready) return;
     const sub = AppState.addEventListener('change', (state) => {
-      if (state === 'active') void syncAllNotifications(useAppStore.getState());
+      if (state !== 'active') return;
+      useAppStore.getState().rollRecurringPlans();
+      if (Platform.OS !== 'web') void syncAllNotifications(useAppStore.getState());
     });
     return () => sub.remove();
   }, [ready]);
@@ -52,6 +54,7 @@ export default function RootLayout() {
   useEffect(() => {
     if (fontsLoaded && hasHydrated) {
       void SplashScreen.hideAsync();
+      useAppStore.getState().rollRecurringPlans();
       if (Platform.OS !== 'web') {
         void syncAllNotifications(useAppStore.getState());
       }

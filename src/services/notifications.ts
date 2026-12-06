@@ -20,6 +20,7 @@ import {
 } from '@/utils/dates';
 import { firstName, indexLastInteractions, isSnoozed } from '@/utils/derived';
 import { INTERACTION_META } from '@/utils/interaction-meta';
+import { planOccurrences } from '@/utils/plans';
 
 /** Android channels, one per kind of reminder, so each can be muted separately in system settings. */
 export const CHANNELS = {
@@ -237,6 +238,9 @@ function importantDateReminders(
   return out;
 }
 
+/** How many upcoming occurrences of a recurring plan get reminders between app opens. */
+const RECURRING_PLAN_OCCURRENCES = 4;
+
 function planReminders(
   friend: Friend,
   leadMinutes: number,
@@ -244,39 +248,41 @@ function planReminders(
 ): PlannedNotification[] {
   const plan = friend.nextPlanned;
   if (!plan?.at) return [];
-  const at = parseISO(plan.at);
-  if (Number.isNaN(at.getTime())) return [];
+  if (Number.isNaN(parseISO(plan.at).getTime())) return [];
 
   const name = firstName(friend.name);
   const what = INTERACTION_META[plan.type]?.plan ?? 'Catch up';
-  const clock = format(at, 'h:mm a');
   const base = { kind: 'plan' as const, channel: 'plans' as const, url: friendUrl(friend), friendId: friend.id };
-  const leadAt = addMinutes(at, -leadMinutes);
-  const out: PlannedNotification[] = [];
-
-  // Morning-of overview, when it comes meaningfully before the lead reminder.
-  const morning = atTime(at, time);
-  if (morning < addMinutes(leadAt, -60)) {
-    out.push({
-      ...base,
-      date: morning,
-      title: `Today: ${what} with ${name}`,
-      body: `Planned for ${clock}. Tap to look over your notes first.`,
-    });
-  }
-
   const leadLabel =
     leadMinutes === 0
       ? undefined
       : leadMinutes < 60
         ? `${leadMinutes} minutes`
         : `${leadMinutes / 60} ${leadMinutes === 60 ? 'hour' : 'hours'}`;
-  out.push({
-    ...base,
-    date: leadAt,
-    title: leadLabel ? `${what} with ${name} at ${clock}` : `Time to ${what.toLowerCase()} ${name}`,
-    body: leadLabel ? `Coming up in ${leadLabel}.` : `Your planned ${what.toLowerCase()} is now.`,
-  });
+  const out: PlannedNotification[] = [];
+
+  for (const at of planOccurrences(plan, RECURRING_PLAN_OCCURRENCES)) {
+    const clock = format(at, 'h:mm a');
+    const leadAt = addMinutes(at, -leadMinutes);
+
+    // Morning-of overview, when it comes meaningfully before the lead reminder.
+    const morning = atTime(at, time);
+    if (morning < addMinutes(leadAt, -60)) {
+      out.push({
+        ...base,
+        date: morning,
+        title: `Today: ${what} with ${name}`,
+        body: `Planned for ${clock}. Tap to look over your notes first.`,
+      });
+    }
+
+    out.push({
+      ...base,
+      date: leadAt,
+      title: leadLabel ? `${what} with ${name} at ${clock}` : `Time to ${what.toLowerCase()} ${name}`,
+      body: leadLabel ? `Coming up in ${leadLabel}.` : `Your planned ${what.toLowerCase()} is now.`,
+    });
+  }
   return out;
 }
 

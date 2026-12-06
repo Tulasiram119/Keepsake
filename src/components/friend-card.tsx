@@ -122,7 +122,7 @@ export function FriendCard({
         <View style={[styles.metaRow, { marginTop: spacing.sm, gap: spacing.md }]}>
           {friend.nextPlanned ? (
             <MetaTag
-              icon="calendar"
+              icon={friend.nextPlanned.repeat ? 'repeat' : 'calendar'}
               color="primary"
               text={`${INTERACTION_META[friend.nextPlanned.type].plan} · ${formatDayTime(
                 friend.nextPlanned.at,

@@ -27,6 +27,7 @@ export const friendBackupSchema = z.object({
     .object({
       at: z.string(),
       type: z.enum(['met', 'called', 'texted', 'video']),
+      repeat: z.enum(['weekly', 'biweekly', 'monthly']).optional(),
       notificationId: z.string().optional(),
     })
     .optional(),

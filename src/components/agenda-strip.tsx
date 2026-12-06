@@ -59,7 +59,9 @@ export function AgendaStrip({ items, onPressItem }: AgendaStripProps) {
                   soft: colors.primarySoft,
                   icon: INTERACTION_META[item.type].icon,
                   title: `${INTERACTION_META[item.type].plan} with ${name}`,
-                  detail: `${whenLabel(item.daysAway)} · ${format(parseISO(item.at), 'h:mm a')}`,
+                  detail: `${whenLabel(item.daysAway)} · ${format(parseISO(item.at), 'h:mm a')}${
+                    item.friend.nextPlanned?.repeat ? ' · ↻' : ''
+                  }`,
                 };
         const { tone, soft, title, detail } = look;
 

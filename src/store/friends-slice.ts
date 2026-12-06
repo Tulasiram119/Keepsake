@@ -2,6 +2,7 @@ import { addDays } from 'date-fns';
 
 import type { Friend, FriendInput, ID, PlannedContact } from '@/types/models';
 import { newId } from '@/utils/id';
+import { rolledPlan } from '@/utils/plans';
 
 import type { SliceCreator } from './types';
 
@@ -15,6 +16,8 @@ export interface FriendsSlice {
   skipCycle: (id: ID) => void;
   clearSnooze: (id: ID) => void;
   deleteFriend: (id: ID) => void;
+  /** Moves recurring plans whose day has passed to their next occurrence. Returns true if any moved. */
+  rollRecurringPlans: (now?: Date) => boolean;
 }
 
 const TEXT_FIELDS = ['name', 'photoUri', 'phone', 'birthday', 'howWeMet', 'notes', 'group'] as const;
@@ -68,6 +71,19 @@ export const createFriendsSlice: SliceCreator<FriendsSlice> = (set, get) => ({
 
   clearSnooze: (id) => {
     get().updateFriend(id, { snoozedUntil: undefined });
+  },
+
+  rollRecurringPlans: (now = new Date()) => {
+    const stamp = now.toISOString();
+    let changed = false;
+    const friends = get().friends.map((f) => {
+      const rolled = f.nextPlanned ? rolledPlan(f.nextPlanned, now) : undefined;
+      if (!rolled) return f;
+      changed = true;
+      return { ...f, nextPlanned: rolled, updatedAt: stamp };
+    });
+    if (changed) set({ friends });
+    return changed;
   },
 
   deleteFriend: (id) => {

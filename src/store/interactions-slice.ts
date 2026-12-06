@@ -1,7 +1,8 @@
-import { differenceInCalendarDays, parseISO } from 'date-fns';
+import { addDays, differenceInCalendarDays, parseISO } from 'date-fns';
 
 import type { ID, Interaction, InteractionInput } from '@/types/models';
 import { newId } from '@/utils/id';
+import { nextPlanOccurrence } from '@/utils/plans';
 
 import type { SliceCreator } from './types';
 
@@ -30,13 +31,28 @@ export const createInteractionsSlice: SliceCreator<InteractionsSlice> = (set) =>
       interactions: [...s.interactions, interaction],
       friends: s.friends.map((f) => {
         if (f.id !== input.friendId) return f;
-        const clearsPlanned =
-          f.nextPlanned &&
-          differenceInCalendarDays(parseISO(input.date), parseISO(f.nextPlanned.at)) >= 0;
+        const plan = f.nextPlanned;
+        const fulfilsPlan =
+          plan && differenceInCalendarDays(parseISO(input.date), parseISO(plan.at)) >= 0;
+        // A recurring plan moves to its next occurrence after this moment; a one-off one ends.
+        const nextPlanned =
+          plan && fulfilsPlan
+            ? plan.repeat
+              ? {
+                  at: nextPlanOccurrence(
+                    parseISO(plan.at),
+                    plan.repeat,
+                    addDays(parseISO(input.date), 1),
+                  ).toISOString(),
+                  type: plan.type,
+                  repeat: plan.repeat,
+                }
+              : undefined
+            : plan;
         return {
           ...f,
           snoozedUntil: undefined,
-          nextPlanned: clearsPlanned ? undefined : f.nextPlanned,
+          nextPlanned,
           updatedAt: now,
         };
       }),

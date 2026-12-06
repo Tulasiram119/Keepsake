@@ -122,3 +122,24 @@ describe('settings & persistence', () => {
     expect(Object.keys(persisted).sort()).toEqual(['friends', 'gratitude', 'interactions', 'settings']);
   });
 });
+
+describe('recurring plans', () => {
+  it('moves a recurring plan to its next occurrence when the catch-up is logged', () => {
+    const f = actions().addFriend({ name: 'Mum' });
+    actions().setPlannedContact(f.id, { at: '2026-10-07T17:00:00.000Z', type: 'called', repeat: 'weekly' });
+    actions().logInteraction({ friendId: f.id, type: 'called', date: '2026-10-07T17:30:00.000Z' });
+    expect(actions().friends[0].nextPlanned).toEqual({
+      at: '2026-10-14T17:00:00.000Z',
+      type: 'called',
+      repeat: 'weekly',
+    });
+  });
+
+  it('rolls passed recurring plans forward and reports whether anything moved', () => {
+    const f = actions().addFriend({ name: 'Mum' });
+    actions().setPlannedContact(f.id, { at: '2026-09-23T17:00:00.000Z', type: 'called', repeat: 'biweekly' });
+    expect(actions().rollRecurringPlans(new Date('2026-10-07T10:00:00.000Z'))).toBe(true);
+    expect(actions().friends[0].nextPlanned?.at).toBe('2026-10-07T17:00:00.000Z');
+    expect(actions().rollRecurringPlans(new Date('2026-10-07T10:00:00.000Z'))).toBe(false);
+  });
+});

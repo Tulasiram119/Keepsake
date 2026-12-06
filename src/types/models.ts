@@ -3,9 +3,13 @@ export type ISODate = string;
 
 export type InteractionType = 'met' | 'called' | 'texted' | 'video';
 
+export type PlanRepeat = 'weekly' | 'biweekly' | 'monthly';
+
 export interface PlannedContact {
   at: ISODate;
   type: InteractionType;
+  /** Recurring plans move to their next occurrence instead of ending. */
+  repeat?: PlanRepeat;
   notificationId?: string;
 }
 

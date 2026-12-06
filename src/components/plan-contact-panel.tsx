@@ -13,10 +13,13 @@ import {
 import { useAppStore } from '@/store';
 import { appActions } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
-import type { Friend, InteractionType } from '@/types/models';
+import type { Friend, InteractionType, PlanRepeat } from '@/types/models';
 import { atDayOffset } from '@/utils/dates';
 import { INTERACTION_META, INTERACTION_TYPES } from '@/utils/interaction-meta';
 import { haptics } from '@/utils/haptics';
+import { PLAN_REPEAT_LABEL } from '@/utils/plans';
+
+const REPEAT_OPTIONS: (PlanRepeat | undefined)[] = [undefined, 'weekly', 'biweekly', 'monthly'];
 
 export interface PlanContactPanelProps {
   friend: Friend;
@@ -33,12 +36,14 @@ export function PlanContactPanel({ friend, onDone }: PlanContactPanelProps) {
   const defaultDate =
     friend.nextPlanned?.at ?? atDayOffset(new Date(), 1, 18); // Default: tomorrow 6pm
   const [at, setAt] = useState<string>(defaultDate);
+  const [repeat, setRepeat] = useState<PlanRepeat | undefined>(friend.nextPlanned?.repeat);
 
   const handleSave = () => {
     haptics.success();
     appActions().setPlannedContact(friend.id, {
       at,
       type,
+      ...(repeat ? { repeat } : {}),
     });
     void requestNotificationPermissionsAsync().finally(() => {
       void syncAllNotifications(useAppStore.getState());
@@ -91,6 +96,28 @@ export function PlanContactPanel({ friend, onDone }: PlanContactPanelProps) {
         mode="future"
         withTime
       />
+
+      {/* Repeat */}
+      <View style={{ marginBottom: spacing.xs }}>
+        <ThemedText
+          variant="smallStrong"
+          color="textSecondary"
+          style={{ marginBottom: spacing.xs }}
+        >
+          Repeat
+        </ThemedText>
+        <View style={[styles.chipsRow, { gap: spacing.xs }]}>
+          {REPEAT_OPTIONS.map((r) => (
+            <Chip
+              key={r ?? 'none'}
+              label={r ? PLAN_REPEAT_LABEL[r] : "Doesn't repeat"}
+              icon={r ? 'repeat' : undefined}
+              selected={repeat === r}
+              onPress={() => setRepeat(r)}
+            />
+          ))}
+        </View>
+      </View>
 
       <View style={[styles.buttonsRow, { marginTop: spacing.md, gap: spacing.sm }]}>
         <Button label="Save plan" onPress={handleSave} variant="primary" />

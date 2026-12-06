@@ -49,6 +49,7 @@ import {
 } from "@/utils/derived";
 import { cadenceProgress, friendStats } from "@/utils/insights";
 import { type IconName, INTERACTION_META } from "@/utils/interaction-meta";
+import { PLAN_REPEAT_LABEL } from "@/utils/plans";
 import { useNow } from "@/utils/use-now";
 
 export default function FriendDetailScreen() {
@@ -395,7 +396,11 @@ export default function FriendDetailScreen() {
           </View>
           <View style={{ flex: 1, marginLeft: spacing.md }}>
             <ThemedText variant="smallStrong" color="textSecondary">
-              {friend.nextPlanned ? "Next catch-up" : "Nothing planned yet"}
+              {friend.nextPlanned
+                ? friend.nextPlanned.repeat
+                  ? `Next catch-up · ${PLAN_REPEAT_LABEL[friend.nextPlanned.repeat].toLowerCase()}`
+                  : "Next catch-up"
+                : "Nothing planned yet"}
             </ThemedText>
             <ThemedText variant="bodyStrong">
               {friend.nextPlanned

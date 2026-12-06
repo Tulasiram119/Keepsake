@@ -240,3 +240,21 @@ describe('important date reminders', () => {
     expect(plan).toHaveLength(0);
   });
 });
+
+describe('recurring plan reminders', () => {
+  it('schedules reminders for the next few occurrences', () => {
+    const plan = planNotifications(
+      stateWith(
+        [friend({ nextPlanned: { at: day(10, 6, 9).toISOString(), type: 'called', repeat: 'weekly' } })],
+        { planReminderMinutes: 30 },
+      ),
+      day(10, 5, 12),
+    );
+    expect(plan.map((n) => n.date)).toEqual([
+      day(10, 6, 8, 30),
+      day(10, 13, 8, 30),
+      day(10, 20, 8, 30),
+      day(10, 27, 8, 30),
+    ]);
+  });
+});
