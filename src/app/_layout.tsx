@@ -56,6 +56,7 @@ export default function RootLayout() {
     if (fontsLoaded && hasHydrated) {
       void SplashScreen.hideAsync();
       useAppStore.getState().rollRecurringPlans();
+      useAppStore.getState().normalizeGroups();
       if (Platform.OS !== 'web') {
         void syncAllNotifications(useAppStore.getState());
       }

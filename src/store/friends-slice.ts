@@ -2,6 +2,7 @@ import { addDays } from 'date-fns';
 
 import type { Friend, FriendInput, ID, Interaction, PlannedContact } from '@/types/models';
 import { newId } from '@/utils/id';
+import { canonicalGroupNames, groupKey, withCanonicalGroups } from '@/utils/derived';
 import { rolledPlan } from '@/utils/plans';
 
 import type { SliceCreator } from './types';
@@ -29,6 +30,15 @@ export interface FriendsSlice {
   restoreFriend: (deleted: DeletedFriend) => void;
   /** Moves recurring plans whose day has passed to their next occurrence. Returns true if any moved. */
   rollRecurringPlans: (now?: Date) => boolean;
+  /** Merges groups that differ only in case, spacing or accents into one spelling. */
+  normalizeGroups: () => void;
+}
+
+/** A typed group spelled the way existing friends (other than `selfId`) already spell it. */
+function matchExistingGroup(group: string | undefined, friends: Friend[], selfId?: ID) {
+  if (!group) return group;
+  const names = canonicalGroupNames(friends.filter((f) => f.id !== selfId));
+  return names.get(groupKey(group)) ?? group;
 }
 
 const TEXT_FIELDS = ['name', 'photoUri', 'phone', 'birthday', 'howWeMet', 'notes', 'group'] as const;
@@ -51,7 +61,14 @@ export const createFriendsSlice: SliceCreator<FriendsSlice> = (set, get) => ({
 
   addFriend: (input) => {
     const now = new Date().toISOString();
-    const friend: Friend = { ...tidy(input), id: newId(), createdAt: now, updatedAt: now };
+    const clean = tidy(input);
+    const friend: Friend = {
+      ...clean,
+      group: matchExistingGroup(clean.group, get().friends),
+      id: newId(),
+      createdAt: now,
+      updatedAt: now,
+    };
     set((s) => ({ friends: [...s.friends, friend] }));
     return friend;
   },
@@ -59,6 +76,7 @@ export const createFriendsSlice: SliceCreator<FriendsSlice> = (set, get) => ({
   updateFriend: (id, patch) => {
     const now = new Date().toISOString();
     const clean = tidy(patch);
+    if (clean.group) clean.group = matchExistingGroup(clean.group, get().friends, id);
     set((s) => ({
       friends: s.friends.map((f) => (f.id === id ? { ...f, ...clean, updatedAt: now } : f)),
     }));
@@ -95,6 +113,12 @@ export const createFriendsSlice: SliceCreator<FriendsSlice> = (set, get) => ({
     });
     if (changed) set({ friends });
     return changed;
+  },
+
+  normalizeGroups: () => {
+    const before = get().friends;
+    const after = withCanonicalGroups(before, new Date().toISOString());
+    if (after.some((f, i) => f !== before[i])) set({ friends: after });
   },
 
   deleteFriend: (id) => {

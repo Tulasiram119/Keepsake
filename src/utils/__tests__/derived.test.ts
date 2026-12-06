@@ -1,6 +1,7 @@
 import type { Friend, GratitudeEntry, Interaction } from '@/types/models';
 import {
   buildDashboard,
+  canonicalGroupNames,
   collectGroups,
   contactStatus,
   daysUntilDue,
@@ -13,6 +14,7 @@ import {
   latestGratitudeFor,
   statusMessage,
   upcomingHighlights,
+  withCanonicalGroups,
 } from '@/utils/derived';
 
 const now = new Date(2026, 9, 7, 10, 0);
@@ -171,5 +173,27 @@ describe('filterDashboard and upcomingHighlights', () => {
     const highlights = upcomingHighlights(dashboard, now);
     expect(highlights.birthdaysSoon.map((e) => e.friend.id)).toEqual(['soon']);
     expect(highlights.plannedSoon.map((e) => e.friend.id)).toEqual(['plan']);
+  });
+});
+
+describe('duplicate groups', () => {
+  const ts = '2026-10-01T00:00:00.000Z';
+  const f = (id: string, group?: string): Friend => ({ id, name: id, group, createdAt: ts, updatedAt: ts });
+
+  it('treats groups differing only in case, spacing or accents as one, keeping the most used spelling', () => {
+    const friends = [f('a', 'work'), f('b', 'Work'), f('c', 'work'), f('d', ' Café  Crew '), f('e', 'cafe crew')];
+    expect(collectGroups(friends)).toEqual(['Café Crew', 'work']);
+  });
+
+  it('breaks ties towards a capitalised spelling', () => {
+    expect([...canonicalGroupNames([f('a', 'family'), f('b', 'Family')]).values()]).toEqual(['Family']);
+  });
+
+  it('rewrites only the friends whose spelling differs', () => {
+    const friends = [f('a', 'Work'), f('b', 'Work'), f('c', 'WORK'), f('d')];
+    const out = withCanonicalGroups(friends, '2026-10-07T00:00:00.000Z');
+    expect(out.map((x) => x.group)).toEqual(['Work', 'Work', 'Work', undefined]);
+    expect(out[0]).toBe(friends[0]);
+    expect(out[2].updatedAt).toBe('2026-10-07T00:00:00.000Z');
   });
 });

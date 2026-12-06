@@ -20,7 +20,7 @@ import { useTheme } from '@/theme/use-theme';
 import type { ImportantDate } from '@/types/models';
 import { confirm } from '@/utils/confirm';
 import { isValidBirthday } from '@/utils/dates';
-import { collectGroups } from '@/utils/derived';
+import { collectGroups, groupKey } from '@/utils/derived';
 import { haptics } from '@/utils/haptics';
 import { showToast } from '@/utils/toast';
 
@@ -245,7 +245,7 @@ export default function FriendEditScreen() {
               <Chip
                 key={g}
                 label={g}
-                selected={group.trim().toLowerCase() === g.toLowerCase()}
+                selected={groupKey(group) === groupKey(g)}
                 onPress={() => setGroup(g)}
               />
             ))}

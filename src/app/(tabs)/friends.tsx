@@ -14,7 +14,7 @@ import { ThemedText } from '@/components/themed-text';
 import { useFriends, useGratitude, useInteractions } from '@/store/hooks';
 import { useTheme } from '@/theme/use-theme';
 import type { Friend } from '@/types/models';
-import { collectGroups, contactStatus, indexLastInteractions } from '@/utils/derived';
+import { collectGroups, contactStatus, groupKey, indexLastInteractions } from '@/utils/derived';
 import {
   FRIEND_SORT_LABEL,
   type FriendSort,
@@ -55,7 +55,7 @@ export default function FriendsScreen() {
       list = activeFriends;
     } else {
       list = activeFriends.filter(
-        (f) => f.group?.toLowerCase() === selectedGroup.toLowerCase(),
+        (f) => f.group !== undefined && groupKey(f.group) === groupKey(selectedGroup),
       );
     }
 

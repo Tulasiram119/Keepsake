@@ -192,3 +192,26 @@ describe('undo delete', () => {
     expect(actions().interactions).toHaveLength(0);
   });
 });
+
+describe('duplicate groups', () => {
+  it('saves a typed group with the spelling friends already use', () => {
+    actions().addFriend({ name: 'A', group: 'Work' });
+    const b = actions().addFriend({ name: 'B', group: 'work ' });
+    expect(b.group).toBe('Work');
+    const c = actions().addFriend({ name: 'C' });
+    actions().updateFriend(c.id, { group: 'WORK' });
+    expect(actions().friends.find((x) => x.id === c.id)?.group).toBe('Work');
+  });
+
+  it('merges stored duplicates', () => {
+    useAppStore.setState({
+      friends: [
+        { id: 'a', name: 'A', group: 'family', createdAt: 't', updatedAt: 't' },
+        { id: 'b', name: 'B', group: 'Family', createdAt: 't', updatedAt: 't' },
+        { id: 'c', name: 'C', group: 'Family', createdAt: 't', updatedAt: 't' },
+      ],
+    });
+    actions().normalizeGroups();
+    expect(actions().friends.map((f) => f.group)).toEqual(['Family', 'Family', 'Family']);
+  });
+});
