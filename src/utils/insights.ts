@@ -1,6 +1,13 @@
-import { differenceInCalendarDays, parseISO } from 'date-fns';
+import { differenceInCalendarDays, isSameDay, parseISO, subMonths } from 'date-fns';
 
-import type { Friend, ID, ISODate, Interaction, InteractionType } from '@/types/models';
+import type {
+  Friend,
+  GratitudeEntry,
+  ID,
+  ISODate,
+  Interaction,
+  InteractionType,
+} from '@/types/models';
 import { daysSince } from '@/utils/dates';
 import { type DashboardEntry, upcomingImportantDates } from '@/utils/derived';
 
@@ -229,4 +236,52 @@ export function suggestReachOuts(
   return out
     .sort((a, b) => b.score - a.score || a.entry.friend.name.localeCompare(b.entry.friend.name))
     .slice(0, limit);
+}
+
+export type Memory =
+  | { kind: 'moment'; key: string; when: string; date: ISODate; interaction: Interaction; friend: Friend }
+  | { kind: 'gratitude'; key: string; when: string; date: ISODate; entry: GratitudeEntry; friends: Friend[] };
+
+/** Which look-back a date matches: this calendar day in an earlier year, or exactly 1 or 6 months ago. */
+function lookBack(date: Date, now: Date): { when: string; rank: number } | undefined {
+  const years = now.getFullYear() - date.getFullYear();
+  if (years > 0 && date.getMonth() === now.getMonth() && date.getDate() === now.getDate()) {
+    return { when: years === 1 ? 'A year ago today' : `${years} years ago today`, rank: years };
+  }
+  if (isSameDay(date, subMonths(now, 6))) return { when: '6 months ago', rank: 0.5 };
+  if (isSameDay(date, subMonths(now, 1))) return { when: 'A month ago', rank: 0.1 };
+  return undefined;
+}
+
+/**
+ * "On this day": moments and gratitude from this calendar day in earlier
+ * years, or exactly 6 or 1 months ago. Furthest back first.
+ */
+export function onThisDay(
+  interactions: Interaction[],
+  gratitude: GratitudeEntry[],
+  friends: Friend[],
+  now: Date,
+): Memory[] {
+  const byId = new Map(friends.map((f) => [f.id, f]));
+  const found: (Memory & { rank: number })[] = [];
+
+  for (const i of interactions) {
+    const friend = byId.get(i.friendId);
+    const match = friend ? lookBack(parseISO(i.date), now) : undefined;
+    if (friend && match) {
+      found.push({ kind: 'moment', key: `m-${i.id}`, when: match.when, date: i.date, interaction: i, friend, rank: match.rank });
+    }
+  }
+  for (const g of gratitude) {
+    const match = lookBack(parseISO(g.date), now);
+    if (match) {
+      const linked = g.friendIds.map((id) => byId.get(id)).filter((f): f is Friend => Boolean(f));
+      found.push({ kind: 'gratitude', key: `g-${g.id}`, when: match.when, date: g.date, entry: g, friends: linked, rank: match.rank });
+    }
+  }
+
+  return found
+    .sort((a, b) => b.rank - a.rank || (a.date < b.date ? -1 : 1))
+    .map(({ rank: _rank, ...memory }) => memory as Memory);
 }

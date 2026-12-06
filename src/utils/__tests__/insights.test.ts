@@ -3,6 +3,7 @@ import { buildDashboard } from '@/utils/derived';
 import {
   cadenceProgress,
   friendStats,
+  onThisDay,
   sortFriends,
   suggestReachOuts,
   upcomingAgenda,
@@ -179,5 +180,53 @@ describe('important dates', () => {
   it('suggests reaching out when a date is a few days away', () => {
     const [s] = suggestReachOuts(buildDashboard([withDates], [], [], now), now);
     expect(s.reason).toBe('Wedding anniversary in 2 days');
+  });
+});
+
+describe('onThisDay', () => {
+  const at = (y: number, m: number, d: number) => new Date(y, m - 1, d, 18).toISOString();
+  const priya = friend('p', { name: 'Priya Sharma' });
+  const moment = (id: string, date: string): Interaction => ({
+    id,
+    friendId: 'p',
+    type: 'met',
+    date,
+    createdAt: date,
+    updatedAt: date,
+  });
+  // now is 7 Oct 2026
+
+  it('finds this calendar day in earlier years, plus exactly 6 and 1 months ago', () => {
+    const memories = onThisDay(
+      [
+        moment('y1', at(2025, 10, 7)),
+        moment('y3', at(2023, 10, 7)),
+        moment('m6', at(2026, 4, 7)),
+        moment('m1', at(2026, 9, 7)),
+        moment('miss', at(2025, 10, 8)),
+        moment('today', at(2026, 10, 7)),
+      ],
+      [],
+      [priya],
+      now,
+    );
+    expect(memories.map((m) => [m.key, m.when])).toEqual([
+      ['m-y3', '3 years ago today'],
+      ['m-y1', 'A year ago today'],
+      ['m-m6', '6 months ago'],
+      ['m-m1', 'A month ago'],
+    ]);
+  });
+
+  it('includes gratitude with its linked friends and skips moments of deleted friends', () => {
+    const date = at(2025, 10, 7);
+    const memories = onThisDay(
+      [{ ...moment('gone', date), friendId: 'deleted' }],
+      [{ id: 'g', text: 'Long walk together', date, friendIds: ['p'], createdAt: date, updatedAt: date }],
+      [priya],
+      now,
+    );
+    expect(memories).toHaveLength(1);
+    expect(memories[0].kind === 'gratitude' && memories[0].friends.map((f) => f.id)).toEqual(['p']);
   });
 });

@@ -11,6 +11,7 @@ import { IconButton } from '@/components/icon-button';
 import { Screen } from '@/components/screen';
 import { ScreenHeader } from '@/components/screen-header';
 import { SectionTitle } from '@/components/section-title';
+import { MemoriesCard } from '@/components/memories-card';
 import { ReachOutCard } from '@/components/reach-out-card';
 import { StatTile } from '@/components/stat-tile';
 import { SwipeActions } from '@/components/swipe-actions';
@@ -29,7 +30,7 @@ import {
   interactionsForFriend,
 } from '@/utils/derived';
 import { haptics } from '@/utils/haptics';
-import { friendStats, suggestReachOuts, upcomingAgenda } from '@/utils/insights';
+import { friendStats, type Memory, onThisDay, suggestReachOuts, upcomingAgenda } from '@/utils/insights';
 import { INTERACTION_META } from '@/utils/interaction-meta';
 import { useNow } from '@/utils/use-now';
 
@@ -81,6 +82,17 @@ export default function TodayScreen() {
   const filteredDashboard = useMemo(() => filterDashboard(dashboard, filter), [dashboard, filter]);
   const agenda = useMemo(() => upcomingAgenda(dashboard, now, 7), [dashboard, now]);
   const suggestions = useMemo(() => suggestReachOuts(dashboard, now, 3), [dashboard, now]);
+  const memories = useMemo(
+    () => onThisDay(interactions, gratitudeList, friends, now),
+    [interactions, gratitudeList, friends, now],
+  );
+
+  const openMemory = (memory: Memory) =>
+    router.push(
+      (memory.kind === 'moment'
+        ? `/log-interaction?interactionId=${memory.interaction.id}`
+        : `/add-gratitude?entryId=${memory.entry.id}`) as any,
+    );
   const [toast, setToast] = useState<ToastMessage | null>(null);
   const dismissToast = useCallback(() => setToast(null), []);
 
@@ -209,6 +221,8 @@ export default function TodayScreen() {
               onAction={handleSuggestionAction}
             />
           ) : null}
+
+          {filter === 'all' ? <MemoriesCard memories={memories} onOpen={openMemory} /> : null}
 
           {filter === 'all' && agenda.length > 0 ? (
             <>
